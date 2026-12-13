@@ -186,6 +186,37 @@ namespace DagestanValley.Core
 			new StoryOrder(14,300,I(ItemId.Egg,3),I(ItemId.Milk,2)),
 			new StoryOrder(14,360,I(ItemId.Cheese,1),I(ItemId.Carrot,6))
 		};
+		public ItemAmount[] OrderRequirements(bool story)
+		{
+			if(!story)return new[]{I(ItemId.Wheat,4)};
+			return StoryOrders<Story.Length?Story[StoryOrders].cost:Array.Empty<ItemAmount>();
+		}
+		public int OrderReward(bool story)=>!story?60:StoryOrders<Story.Length?Story[StoryOrders].reward:0;
+		public bool CanDeliver(bool story)
+		{
+			if(!IsReady||Quest<4||(story&&!StoryAvailable))return false;
+			return OrderRequirements(story).All(x=>Economy.Count(x.item)>=x.amount);
+		}
+		public SettingsData CurrentSettings=>data!=null?data.settings:null;
+		public void ApplyPresentationSettings(float music,float sfx,int quality,bool fullscreen,int resolutionIndex)
+		{
+			if(!IsReady)return;
+			if(data.settings==null)data.settings=new SettingsData();
+			var s=data.settings;
+			s.music=Mathf.Clamp01(music);s.sound=Mathf.Clamp01(sfx);
+			s.quality=Mathf.Clamp(quality,0,Mathf.Max(0,QualitySettings.names.Length-1));
+			s.fullscreen=fullscreen;s.resolutionIndex=resolutionIndex;
+			QualitySettings.SetQualityLevel(s.quality,true);
+			#if UNITY_STANDALONE || UNITY_EDITOR
+			var resolutions=Screen.resolutions;
+			if(resolutions.Length>0&&resolutionIndex>=0&&resolutionIndex<resolutions.Length)
+			{
+				var r=resolutions[resolutionIndex];Screen.SetResolution(r.width,r.height,fullscreen);
+			}
+			else Screen.fullScreen=fullscreen;
+			#endif
+			Save();
+		}
 		public bool StoryAvailable => IsReady && StoryOrders < Story.Length && Quest >= Story[StoryOrders].gate;
 		public string OrderText(bool story)
 		{

@@ -23,6 +23,7 @@ namespace DagestanValley.EditorTools
 		private static void PolishAndExpand(Scene scene, GameObject world, Transform art, CropPlot[] yardPlots, AnimalPen chicken, Camera camera)
 		{
 			ConfigurePost(camera);
+			ApplySurfaceTextures();ConfigureAmbientOcclusion();
 			// Remove the old expansion before rebuilding; the original yard gameplay
 			// roots remain intact, preserving scene references and saved plot IDs.
 			foreach(var root in scene.GetRootGameObjects())
@@ -74,22 +75,35 @@ namespace DagestanValley.EditorTools
 
 		private static void ConfigurePost(Camera cam)
 		{
+			cam.allowHDR=true;cam.allowMSAA=true;
 			var data=cam.GetUniversalAdditionalCameraData();
-			data.renderPostProcessing=true;
+			data.renderPostProcessing=true;data.renderShadows=true;
+			data.volumeLayerMask=1;data.volumeTrigger=cam.transform;
 			data.antialiasing=AntialiasingMode.FastApproximateAntialiasing;
 			string path="Assets/Settings/ValleyColor.asset";
 			var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
 			if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,path);}
-			if(!profile.TryGet<Tonemapping>(out var tone)){tone=profile.Add<Tonemapping>(true);AssetDatabase.AddObjectToAsset(tone,profile);}
-			tone.mode.Override(TonemappingMode.Neutral);
-			if(!profile.TryGet<ColorAdjustments>(out var color)){color=profile.Add<ColorAdjustments>(true);AssetDatabase.AddObjectToAsset(color,profile);}
-			color.postExposure.Override(-.12f);color.contrast.Override(12f);color.saturation.Override(7f);
-			if(!profile.TryGet<Vignette>(out var vignette)){vignette=profile.Add<Vignette>(true);AssetDatabase.AddObjectToAsset(vignette,profile);}
-			vignette.intensity.Override(0.12f);vignette.smoothness.Override(0.65f);
+			var tone=VolumeSetting<Tonemapping>(profile);tone.mode.Override(TonemappingMode.ACES);
+			var color=VolumeSetting<ColorAdjustments>(profile);color.postExposure.Override(.18f);color.contrast.Override(17f);color.saturation.Override(12f);
+			var balance=VolumeSetting<WhiteBalance>(profile);balance.temperature.Override(13f);balance.tint.Override(2f);
+			var bloom=VolumeSetting<Bloom>(profile);bloom.threshold.Override(1.05f);bloom.intensity.Override(.16f);bloom.scatter.Override(.52f);
+			var vignette=VolumeSetting<Vignette>(profile);vignette.intensity.Override(.18f);vignette.smoothness.Override(.58f);
 			var existing=GameObject.Find("Valley Global Volume");
 			var volume=existing!=null?existing.GetComponent<Volume>():new GameObject("Valley Global Volume").AddComponent<Volume>();
-			volume.isGlobal=true;volume.priority=1;volume.sharedProfile=profile;
-			EditorUtility.SetDirty(profile);
+			if(volume==null)volume=existing.AddComponent<Volume>();
+			volume.gameObject.layer=0;volume.gameObject.SetActive(true);volume.enabled=true;
+			volume.isGlobal=true;volume.priority=20;volume.weight=1;volume.sharedProfile=profile;
+			EditorUtility.SetDirty(volume);EditorUtility.SetDirty(profile);
+			foreach(var component in profile.components)if(component!=null)EditorUtility.SetDirty(component);
+		}
+
+		private static T VolumeSetting<T>(VolumeProfile profile) where T:VolumeComponent
+		{
+			if(!profile.TryGet<T>(out var value))
+			{
+				value=profile.Add<T>(true);AssetDatabase.AddObjectToAsset(value,profile);
+			}
+			value.active=true;return value;
 		}
 
 		private static void BuildZoneGround(Transform root,string key)
@@ -314,7 +328,7 @@ namespace DagestanValley.EditorTools
 			so.ApplyModifiedPropertiesWithoutUndo();
 		}
 
-		private static readonly Color Cream=new Color32(245,231,198,255);
+		private static readonly Color Cream=new Color32(255,244,215,255);
 		private static readonly Color Ink=new Color32(81,57,38,255);
 		private static readonly Color Green=new Color32(86,118,69,255);
 		private static TMP_FontAsset font;
@@ -327,7 +341,12 @@ namespace DagestanValley.EditorTools
 		}
 		private static Image Plate(RectTransform r,Color color,bool raycast=true)
 		{
-			var im=r.gameObject.AddComponent<Image>();im.sprite=rounded;im.type=Image.Type.Sliced;im.color=color;im.raycastTarget=raycast;return im;
+			var im=r.gameObject.AddComponent<Image>();
+			string name=r.name;
+			string key=name.Contains("header")?"Header":name=="Objective"||name=="Coins"?"Hud":name=="Context window"||name=="Match three"||name=="Reaction"?"Panel":color==Green?"Primary":null;
+			var sprite=key!=null?ReferenceSprite(key):null;
+			im.sprite=sprite!=null?sprite:rounded;im.type=Image.Type.Sliced;
+			im.color=sprite!=null?Color.white:color;im.raycastTarget=raycast;return im;
 		}
 		private static TMP_Text Label(string name,Transform parent,Vector2 min,Vector2 max,Vector2 offset,Vector2 size,string value,float pixels,Color color)
 		{
@@ -338,8 +357,11 @@ namespace DagestanValley.EditorTools
 		private static Button UiButton(string name,Transform parent,Vector2 min,Vector2 max,Vector2 offset,Vector2 size,string title,out TMP_Text label,Color? tint=null)
 		{
 			var r=Rect(name,parent,min,max,offset,size);var image=Plate(r,tint??Green);
+			var sprite=ReferenceSprite(tint.HasValue?"Header":"Primary");
+			if(sprite!=null){image.sprite=sprite;image.color=Color.white;image.type=Image.Type.Sliced;}
 			var button=r.gameObject.AddComponent<Button>();button.targetGraphic=image;
-			label=Label("Label",r,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,title,26,Color.white);return button;
+			var colors=button.colors;colors.highlightedColor=new Color(1,.97f,.88f);colors.pressedColor=new Color(.83f,.78f,.65f);colors.disabledColor=new Color(.66f,.66f,.66f,.85f);button.colors=colors;
+			label=Label("Label",r,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,title,26,Cream);label.fontStyle=FontStyles.Bold;return button;
 		}
 		private static RectTransform Modal(string name,Transform root,Vector2 size)
 		{
@@ -392,8 +414,9 @@ namespace DagestanValley.EditorTools
 			var questLabel=Label("Quest",quest,Vector2.zero,Vector2.one,new Vector2(32,0),new Vector2(-64,0),"Задание",30,Ink);questLabel.fontStyle=FontStyles.Bold;
 			ReferenceIcon(quest,"Tasks",new Vector2(0,.5f),new Vector2(35,0),new Vector2(58,58));
 			var coins=Rect("Coins",root,new Vector2(1,1),new Vector2(1,1),new Vector2(-220,-55),new Vector2(210,74));Plate(coins,new Color32(114,79,44,255),false);
-			var coinLabel=Label("Coins",coins,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,"● 150",32,Cream);
-			var pause=UiButton("Pause",root,Vector2.one,Vector2.one,new Vector2(-64,-55),new Vector2(80,74),"Ⅱ",out _,new Color32(114,79,44,255));
+			var coinLabel=Label("Coins",coins,Vector2.zero,Vector2.one,new Vector2(27,0),new Vector2(-54,0),"150",34,Ink);coinLabel.fontStyle=FontStyles.Bold;
+			ReferenceIcon(coins,"Coin",new Vector2(0,.5f),new Vector2(31,0),new Vector2(52,52));
+			var pause=GraphicButton("Pause",root,Vector2.one,new Vector2(-58,-53),new Vector2(86,86),"Pause");
 			var zoneLabel=Label("Location",root,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-110),new Vector2(500,42),"Горный двор",28,Cream);
 			var notice=Rect("Notice",root,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,126),new Vector2(740,50));Plate(notice,new Color32(58,62,43,225),false);
 			var noticeLabel=Label("Notice text",notice,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,"",25,Cream);
@@ -404,32 +427,36 @@ namespace DagestanValley.EditorTools
 			var map=IconButton(root,"Карта","Map",0);
 			var shopButton=IconButton(root,"Лавка","Shop",1);
 			var tasks=IconButton(root,"Задания","Tasks",2);
-			var orders=UiButton("Заказы",root,new Vector2(0,0),new Vector2(0,0),new Vector2(96,44),new Vector2(165,64),"Заказы",out _,new Color32(116,83,49,255));
-			var stock=UiButton("Склад",root,new Vector2(0,0),new Vector2(0,0),new Vector2(270,44),new Vector2(150,64),"Склад",out _,new Color32(116,83,49,255));
-			var panel=Modal("Context window",root,new Vector2(820,680));
+			var orders=GraphicButton("Orders",root,Vector2.zero,new Vector2(65,84),new Vector2(105,105),"Tasks");
+			Label("Caption",orders.transform,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,-16),new Vector2(130,30),"Заказы",21,Cream);
+			var stock=GraphicButton("Stock",root,Vector2.zero,new Vector2(188,84),new Vector2(105,105),"Stock");
+			Label("Caption",stock.transform,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,-16),new Vector2(130,30),"Склад",21,Cream);
+			var panel=Modal("Context window",root,new Vector2(1080,760));
 			var header=Rect("Dark wood header",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-44),new Vector2(-18,70));Plate(header,new Color32(99,64,43,255),false);
 			var title=Label("Title",header,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-100,0),"",36,Cream);title.fontStyle=FontStyles.Bold;
 			var body=Label("Body",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-178),new Vector2(-55,194),"",28,Ink);
-			var close=UiButton("Close",panel,Vector2.one,Vector2.one,new Vector2(-40,-39),new Vector2(62,60),"×",out _,new Color32(145,84,53,255));
+			var close=GraphicButton("Close",panel,Vector2.one,new Vector2(-44,-43),new Vector2(68,68),"Close");
 			var actionButtons=new Object[7];var labels=new Object[7];
 			for(int i=0;i<7;i++)
 			{
-				var b=UiButton("Action "+i,panel,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(i%2==0?-188:188,300-i/2*72),new Vector2(355,62),"",out TMP_Text l);
+				var b=UiButton("Action "+i,panel,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(i%2==0?-220:220,300-i/2*72),new Vector2(420,62),"",out TMP_Text l);
 				actionButtons[i]=b;labels[i]=l;
 			}
 			var match=Modal("Match three",root,new Vector2(760,780));
 			var miniLabel=Label("Score",match,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-42),new Vector2(-110,64),"Три в ряд",29,Ink);
-			var matchClose=UiButton("Close",match,Vector2.one,Vector2.one,new Vector2(-39,-38),new Vector2(61,60),"×",out _,new Color32(145,84,53,255));
+			var matchClose=GraphicButton("Close",match,Vector2.one,new Vector2(-43,-41),new Vector2(66,66),"Close");
 			var matchRetry=UiButton("Retry",match,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,42),new Vector2(330,65),"Попробовать снова",out _);
-			var matchCells=new Object[25];var matchLabels=new Object[25];
+			var matchCells=new Object[25];var matchLabels=new Object[25];var matchIcons=new Object[25];
 			for(int i=0;i<25;i++)
 			{
 				var b=UiButton("Cell "+i,match,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2((i%5-2)*120,(2-i/5)*120-12),new Vector2(110,110),"",out TMP_Text l);
 				matchCells[i]=b;matchLabels[i]=l;
+				b.image.sprite=ReferenceSprite("Slot");b.image.type=Image.Type.Sliced;b.image.color=Color.white;
+				matchIcons[i]=Illustration(b.transform,"Tile","Carrot",new Vector2(.5f,.5f),Vector2.zero,new Vector2(92,92));
 			}
 			var reaction=Modal("Reaction",root,new Vector2(850,430));
 			var reactionLabel=Label("Score",reaction,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-55),new Vector2(-100,90),"Точный сбор",31,Ink);
-			var reactionClose=UiButton("Close",reaction,Vector2.one,Vector2.one,new Vector2(-40,-40),new Vector2(62,60),"×",out _,new Color32(145,84,53,255));
+			var reactionClose=GraphicButton("Close",reaction,Vector2.one,new Vector2(-43,-41),new Vector2(66,66),"Close");
 			var track=Rect("Track",reaction,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,new Vector2(700,58));Plate(track,new Color32(118,91,67,255),false);
 			var target=Rect("Success zone",track,new Vector2(.39f,0),new Vector2(.61f,1),Vector2.zero,Vector2.zero);Plate(target,Green,false);
 			var marker=Rect("Marker",track,new Vector2(0,0),new Vector2(0,1),Vector2.zero,new Vector2(12,10));Plate(marker,Color.white,false);
@@ -442,7 +469,8 @@ namespace DagestanValley.EditorTools
 				{"panelTitle",title},{"panelBody",body},{"closeButton",close},{"matchPanel",match.parent.gameObject},{"reactionPanel",reaction.parent.gameObject},{"miniLabel",miniLabel},{"reactionLabel",reactionLabel},
 				{"matchRetry",matchRetry},{"matchClose",matchClose},{"reactionStop",stop},{"reactionRetry",retry},{"reactionClose",reactionClose},
 				{"reactionTrack",track},{"reactionTarget",target},{"reactionMarker",marker}});
-			var so=new SerializedObject(hud);SetArray(so,"actions",actionButtons);SetArray(so,"actionLabels",labels);SetArray(so,"matchCells",matchCells);SetArray(so,"matchLabels",matchLabels);so.ApplyModifiedPropertiesWithoutUndo();
+			var so=new SerializedObject(hud);SetArray(so,"actions",actionButtons);SetArray(so,"actionLabels",labels);SetArray(so,"matchCells",matchCells);SetArray(so,"matchLabels",matchLabels);SetArray(so,"matchIcons",matchIcons);SetArray(so,"matchSprites",new Object[]{ReferenceSprite("Carrot"),ReferenceSprite("Berry"),ReferenceSprite("Wheat"),ReferenceSprite("Leaf")});
+			so.FindProperty("cards").objectReferenceValue=BuildCardViews(panel);so.ApplyModifiedPropertiesWithoutUndo();
 			panel.parent.gameObject.SetActive(false);match.parent.gameObject.SetActive(false);reaction.parent.gameObject.SetActive(false);
 		}
 	}

@@ -29,6 +29,11 @@ namespace DagestanValley.UI
 		[SerializeField] private TMP_Text[] matchLabels;
 		[SerializeField] private Button matchRetry,matchClose,reactionStop,reactionRetry,reactionClose;
 		[SerializeField] private RectTransform reactionTrack,reactionTarget,reactionMarker;
+		[SerializeField] private ValleyCardViews cards;
+		[SerializeField] private Image[] matchIcons;
+		[SerializeField] private Sprite[] matchSprites;
+		private bool[] actionUsed;
+		private string settingsBack="pause";
 		private CropPlot plot;
 		private AnimalPen animal;
 		private Action[] handlers;
@@ -46,6 +51,8 @@ namespace DagestanValley.UI
 		private void Start()
 		{
 			handlers=new Action[actions.Length];
+			actionUsed=new bool[actions.Length];
+			if(cards!=null)cards.Bind(game,()=>Close(),()=>Show(settingsBack));
 			for(int i=0;i<actions.Length;i++) { int k=i;actions[i].onClick.AddListener(()=>handlers[k]?.Invoke()); }
 			for(int i=0;i<matchCells.Length;i++) { int k=i;matchCells[i].onClick.AddListener(()=>SelectTile(k)); }
 			tasksButton.onClick.AddListener(()=>Show("tasks"));
@@ -61,6 +68,7 @@ namespace DagestanValley.UI
 			game.Completed+=OnCompleted;
 			game.ZoneChanged+=ClearSelection;
 			Close();
+			if(cards!=null)Show("menu");
 			Refresh();
 		}
 		private void OnDestroy()
@@ -120,17 +128,20 @@ namespace DagestanValley.UI
 		private void Show(string name)
 		{
 			screen=name;panel.SetActive(true);matchPanel.SetActive(false);reactionPanel.SetActive(false);
-			Time.timeScale=name=="pause"||name=="confirm"||name=="final"?0:1;
+			Time.timeScale=name=="pause"||name=="confirm"||name=="final"||name=="menu"||name=="settings"||name=="credits"?0:1;
+			if(name=="menu")game.Save();
+			if(cards!=null&&name=="settings")cards.BeginSettings();
 			Refresh();
 		}
 		private void Close()
 		{
-			screen="";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(false);
+			screen="";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(false);if(cards!=null)cards.HideAll();
 			Time.timeScale=1;pointerTracking=false;
 		}
 		private void ActionAt(int i,string title,Action call,bool enabled=true)
 		{
 			if(i>=actions.Length) return;
+			actionUsed[i]=true;
 			actions[i].gameObject.SetActive(true);actionLabels[i].text=title;
 			handlers[i]=call;actions[i].interactable=enabled;
 		}
@@ -138,17 +149,23 @@ namespace DagestanValley.UI
 		{
 			if(!game.IsReady) return;
 			questLabel.text=game.QuestText();
-			coinLabel.text="●  "+game.Economy.Coins;
+			coinLabel.text=game.Economy.Coins.ToString();
 			zoneLabel.text=GameManager.ZoneNames[(int)game.CurrentZone];
 			noticeLabel.text=game.Notice;
+			if(noticeLabel.transform.parent!=null)noticeLabel.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(game.Notice));
 			if(!panel.activeSelf||handlers==null) return;
-			for(int i=0;i<actions.Length;i++){actions[i].gameObject.SetActive(false);handlers[i]=null;}
+			Array.Clear(actionUsed,0,actionUsed.Length);
+			panelBody.gameObject.SetActive(true);
+			var bodyRect=panelBody.rectTransform;bool detailMode=cards!=null&&(screen=="plot"||screen=="animal");
+			bodyRect.anchoredPosition=new Vector2(detailMode?95:0,-178);bodyRect.sizeDelta=new Vector2(detailMode?-245:-55,194);
 			panelBody.text="";
+			if(cards!=null)cards.Show(screen);
 			switch(screen)
 			{
 				case "plot":
 					if(plot==null){Close();return;}
 					panelTitle.text="Террасная грядка";
+					if(cards!=null)cards.RefreshPlot(plot);
 					panelBody.text=plot.State==PlotState.Growing?"До урожая: "+Mathf.CeilToInt(plot.Remaining)+" с":plot.State==PlotState.Ready?"Урожай созрел!":"Выберите культуру. Семена бесплатны.";
 					if(plot.State==PlotState.Empty) for(int i=0;i<3;i++){CropId c=(CropId)i;ActionAt(i,GameManager.ResourceNames[i],()=>game.Plant(plot,c),game.CropAvailable(c));}
 					else if(plot.State==PlotState.Ready) ActionAt(0,"Собрать урожай",()=>game.ActOnPlot(plot));
@@ -157,6 +174,7 @@ namespace DagestanValley.UI
 				case "animal":
 					if(animal==null){Close();return;}
 					panelTitle.text=animal.Definition.displayName;
+					if(cards!=null)cards.RefreshAnimal(animal);
 					panelBody.text=!animal.IsOwned?"Сначала купите животное.":animal.State==ProductionState.Producing?"Продукция через "+Mathf.CeilToInt(animal.Remaining)+" с":animal.State==ProductionState.Ready?"Продукция готова":"Корм: "+GameManager.ResourceNames[(int)animal.Definition.feed.item]+" ×"+animal.Definition.feed.amount;
 					ActionAt(0,animal.State==ProductionState.Ready?"Собрать":"Покормить",()=>game.ActOnAnimal(animal),animal.IsOwned&&animal.State!=ProductionState.Producing&&game.Quest>=3);
 					break;
@@ -169,16 +187,21 @@ namespace DagestanValley.UI
 					if(game.Quest==16) {panelBody.text+="\n"+GameManager.Describe(BalanceDefaults.FestivalOrder());ActionAt(3,"Отправить на ярмарку",game.Finish);}
 					break;
 				case "orders":
-					panelTitle.text="Доска заказов";panelBody.text=game.OrderText(true)+"\n\n"+game.OrderText(false);
+					panelTitle.text="Доска заказов";
+					if(cards!=null){panelBody.gameObject.SetActive(false);cards.RefreshOrders();break;}
+					panelBody.text=game.OrderText(true)+"\n\n"+game.OrderText(false);
 					ActionAt(0,"Сдать сюжетный заказ",()=>game.Deliver(true),game.StoryAvailable);
 					ActionAt(1,"Сдать повторяемый заказ",()=>game.Deliver(false),game.Quest>=4);
 					break;
 				case "stock":
-					panelTitle.text="Склад";
-					for(int i=0;i<8;i++) panelBody.text+=GameManager.ResourceNames[i]+"  ·  "+game.Economy.Count((ItemId)i)+(i%2==0?"        ":"\n");
+					panelTitle.text="Склад ресурсов";
+					if(cards!=null){panelBody.gameObject.SetActive(false);cards.RefreshStock();}
+					else for(int i=0;i<8;i++)panelBody.text+=GameManager.ResourceNames[i]+"  "+game.Economy.Count((ItemId)i)+"\n";
 					break;
 				case "shop":
-					panelTitle.text="Лавка аула";panelBody.text="Монеты: "+game.Economy.Coins+"\nУлучшение грядки — через её карточку.";
+					panelTitle.text="Лавка аула";
+					if(cards!=null){panelBody.gameObject.SetActive(false);cards.RefreshShop();break;}
+					panelBody.text="Монеты: "+game.Economy.Coins+"\nУлучшение грядки — через её карточку.";
 					for(int i=0;i<7;i++)
 					{
 						PurchaseId id=(PurchaseId)i;var item=game.ShopItem(id);
@@ -189,22 +212,49 @@ namespace DagestanValley.UI
 					}
 					break;
 				case "map":
-					panelTitle.text="Карта долины";panelBody.text="Три места одного горного хозяйства.";
-					for(int i=0;i<3;i++){ZoneId z=(ZoneId)i;ActionAt(i,GameManager.ZoneNames[i]+(game.IsUnlocked(z)?"":" · закрыто"),()=>{game.FocusZone(z);Close();},game.IsUnlocked(z));}
-					if(game.CanMatch) ActionAt(3,"Испытание: Три в ряд",StartMatch);
-					if(game.CanReaction) ActionAt(3,"Испытание: Точный сбор",StartReaction);
+					panelTitle.text="Карта долины";
+					if(cards!=null){panelBody.gameObject.SetActive(false);cards.RefreshMap();}
+					else
+					{
+						panelBody.text="Три места одного горного хозяйства.";
+						for(int i=0;i<3;i++){ZoneId z=(ZoneId)i;ActionAt(i,GameManager.ZoneNames[i]+(game.IsUnlocked(z)?"":" · закрыто"),()=>{game.FocusZone(z);Close();},game.IsUnlocked(z));}
+					}
+					if(game.CanMatch) ActionAt(cards!=null?6:3,"Три в ряд",StartMatch);
+					if(game.CanReaction) ActionAt(cards!=null?6:3,"Точный сбор",StartReaction);
 					break;
 				case "pause":
-					panelTitle.text="Пауза";panelBody.text="Прогресс сохранён.";ActionAt(0,"Продолжить",Close);
-					ActionAt(1,"Сохранить",game.Save);ActionAt(2,"Новая игра",()=>Show("confirm"));
+					panelTitle.text="Пауза";panelBody.text="Ваше хозяйство ждёт вас.";
+					ActionAt(0,"Продолжить",Close);
+					ActionAt(1,"Настройки",()=>{settingsBack="pause";Show("settings");});
+					ActionAt(2,"В главное меню",()=>Show("menu"));
 					break;
+				case "menu":
+					panelTitle.text="Дагестанская долина";panelBody.text="История горного хозяйства";
+					ActionAt(0,"Продолжить",Close);
+					ActionAt(1,"Новая игра",()=>Show("confirm"));
+					ActionAt(2,"Настройки",()=>{settingsBack="menu";Show("settings");});
+					ActionAt(3,"Об игре",()=>Show("credits"));
+					ActionAt(4,"Выход",()=>{game.Save();Application.Quit();});
+					break;
+				case "settings":
+					panelTitle.text="Настройки";
+					if(cards!=null){panelBody.gameObject.SetActive(false);break;}
+					panelBody.text="Настройки доступны после обновления Canvas.";
+					ActionAt(0,"Назад",()=>Show(settingsBack));
+					break;
+				case "credits":
+					panelTitle.text="Дагестанская долина";
+					panelBody.text="Дипломная игра • v2.0\nГорное хозяйство, история и созидание.\nМодели и лицензии — Documentation/AssetLicenses.md";
+					ActionAt(0,"В меню",()=>Show("menu"));break;
 				case "confirm":
 					panelTitle.text="Начать заново?";panelBody.text="Текущее сохранение будет удалено.";
-					ActionAt(0,"Отмена",()=>Show("pause"));ActionAt(1,"Начать новую игру",()=>{game.NewGame();Close();});break;
+					ActionAt(0,"Отмена",()=>Show("menu"));ActionAt(1,"Начать новую игру",()=>{game.NewGame();Close();});break;
 				case "final":
 					panelTitle.text="Праздник урожая";panelBody.text="Двор восстановлен. Спасибо за труд! Теперь можно продолжать свободную игру.";
-					ActionAt(0,"Свободная игра",Close);break;
+					ActionAt(0,"Свободная игра",Close);ActionAt(1,"В меню",()=>Show("menu"));break;
 			}
+			for(int i=0;i<actions.Length;i++)
+				if(!actionUsed[i]){actions[i].gameObject.SetActive(false);handlers[i]=null;}
 		}
 		private void StartMatch()
 		{
@@ -226,8 +276,11 @@ namespace DagestanValley.UI
 			matchRetry.gameObject.SetActive(board.Lost);
 			for(int i=0;i<matchCells.Length;i++)
 			{
-				int t=board[i];matchLabels[i].text=TileNames[t];
-				matchCells[i].image.color=i==chosen?new Color32(255,235,174,255):TileColors[t];
+				int t=board[i];
+				bool illustrated=matchIcons!=null&&matchIcons.Length==25&&matchSprites!=null&&matchSprites.Length==4&&matchSprites[t]!=null;
+				matchLabels[i].text=illustrated?"":TileNames[t];
+				if(illustrated){matchIcons[i].sprite=matchSprites[t];matchIcons[i].enabled=true;}
+				matchCells[i].image.color=i==chosen?new Color32(230,198,112,255):illustrated?Color.white:TileColors[t];
 			}
 		}
 		private void StartReaction()

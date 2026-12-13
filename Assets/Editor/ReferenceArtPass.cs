@@ -15,7 +15,7 @@ namespace DagestanValley.EditorTools
 	{
 		private static Sprite ReferenceSprite(string key)
 		{
-			string path="Assets/UI/ReferenceIcons/"+key+".png";
+			string path="Assets/UI/ValleySkin/"+key+".png";
 			var importer=AssetImporter.GetAtPath(path) as TextureImporter;
 			if(importer==null)return null;
 			if(importer.textureType!=TextureImporterType.Sprite||importer.spriteImportMode!=SpriteImportMode.Single)
@@ -37,9 +37,10 @@ namespace DagestanValley.EditorTools
 		}
 		private static Button IconButton(Transform parent,string title,string key,int index)
 		{
-			var r=Rect(title,parent,new Vector2(1,0),new Vector2(1,0),new Vector2(-80-index*145,78),new Vector2(134,134));
+			var r=Rect(title,parent,new Vector2(1,0),new Vector2(1,0),new Vector2(-75-index*128,85),new Vector2(110,110));
 			var im=r.gameObject.AddComponent<Image>();im.sprite=ReferenceSprite(key);im.preserveAspect=true;
 			if(im.sprite==null){im.sprite=rounded;im.color=Cream;Label("Label",r,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,title,26,Ink);}
+			Label("Caption",r,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,-17),new Vector2(136,31),title,21,Cream);
 			var b=r.gameObject.AddComponent<Button>();b.targetGraphic=im;
 			var colors=b.colors;colors.highlightedColor=new Color(1,.96f,.82f);colors.pressedColor=new Color(.83f,.76f,.63f);b.colors=colors;
 			return b;

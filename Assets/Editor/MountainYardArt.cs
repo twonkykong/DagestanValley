@@ -148,15 +148,20 @@ namespace DagestanValley.EditorTools
 				AssetDatabase.CreateAsset(pipeline, pipelinePath);
 			}
 			var settings = new SerializedObject(pipeline);
-			SetFloat(settings, "m_ShadowDistance", 60);
-			SetInt(settings, "m_MainLightShadowmapResolution", 2048);
-			SetInt(settings, "m_ShadowCascadeCount", 2);
+			SetFloat(settings, "m_ShadowDistance", 85);
+			SetFloat(settings,"m_RenderScale",1f);
+			SetBool(settings,"m_SupportsHDR",true);
+			SetInt(settings, "m_MainLightShadowmapResolution", 4096);
+			SetInt(settings, "m_ShadowCascadeCount", 4);
 			SetInt(settings, "m_MSAA", 4);
 			SetBool(settings, "m_MainLightShadowsSupported", true);
 			SetBool(settings, "m_SoftShadowsSupported", true);
 			settings.ApplyModifiedPropertiesWithoutUndo();
 			GraphicsSettings.defaultRenderPipeline = pipeline;
-			QualitySettings.renderPipeline = pipeline;
+			int current=QualitySettings.GetQualityLevel();
+			for(int q=0;q<QualitySettings.names.Length;q++){QualitySettings.SetQualityLevel(q,false);QualitySettings.renderPipeline=pipeline;}
+			QualitySettings.SetQualityLevel(current,true);
+			PlayerSettings.colorSpace=ColorSpace.Linear;
 			EditorUtility.SetDirty(pipeline);
 
 			// Existing interaction markers and any retained visuals must not become pink.
@@ -720,11 +725,13 @@ namespace DagestanValley.EditorTools
 			light.type=LightType.Directional;
 			light.transform.rotation=Quaternion.Euler(42,-38,0);
 			light.color=new Color(1f,0.94f,0.85f);
-			light.intensity=1.02f;
+			light.intensity=1.32f;
+			light.shadowBias=.045f;light.shadowNormalBias=.28f;light.shadowNearPlane=.15f;
 			light.shadows=LightShadows.Soft;
 			light.shadowStrength=0.78f;
 			RenderSettings.sun=light;
 			RenderSettings.ambientMode=AmbientMode.Trilight;
+			RenderSettings.ambientIntensity=1f;
 			RenderSettings.ambientSkyColor=new Color(0.53f,0.60f,0.63f);
 			RenderSettings.ambientEquatorColor=new Color(0.40f,0.44f,0.35f);
 			RenderSettings.ambientGroundColor=new Color(0.25f,0.28f,0.22f);
