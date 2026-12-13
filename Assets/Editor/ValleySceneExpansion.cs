@@ -1,0 +1,459 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using DagestanValley.Animals;
+using DagestanValley.Core;
+using DagestanValley.Data;
+using DagestanValley.Farming;
+using DagestanValley.UI;
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using Object=UnityEngine.Object;
+
+namespace DagestanValley.EditorTools
+{
+	public static partial class MountainYardArt
+	{
+		private static void PolishAndExpand(Scene scene, GameObject world, Transform art, CropPlot[] yardPlots, AnimalPen chicken, Camera camera)
+		{
+			ConfigurePost(camera);
+			// Remove the old expansion before rebuilding; the original yard gameplay
+			// roots remain intact, preserving scene references and saved plot IDs.
+			foreach(var root in scene.GetRootGameObjects())
+				if(root.name=="Valley Expansion") Object.DestroyImmediate(root);
+			var extra=new GameObject("Valley Expansion").transform;
+			var grove=new GameObject("Предгорная роща").transform;grove.SetParent(extra,false);grove.localPosition=new Vector3(260,0,0);
+			var terraces=new GameObject("Садовые террасы").transform;terraces.SetParent(extra,false);terraces.localPosition=new Vector3(520,0,0);
+			DecorateLandscapeDetails(art,"Yard",true);
+			BuildZoneGround(grove,"Grove");
+			BuildZoneGround(terraces,"Terraces");
+			DecorateLandscapeDetails(grove,"Grove",false);
+			DecorateLandscapeDetails(terraces,"Terraces",false);
+			var river=new DagestanLandscapeMesh(palette.Length,922);
+			river.Ground(-10,10,4,6.6f,0.6f,(x,z)=>-0.09f+0.012f*Mathf.Sin(x*0.9f),(x,y,z)=>16);
+			river.Save("Mountain stream",terraces,ArtRoot+"/TerraceStream.asset",palette);
+			var allPlots=new List<CropPlot>(yardPlots);
+			foreach(var p in yardPlots) BuildCropStages(p);
+			for(int i=0;i<3;i++)
+			{
+				allPlots.Add(ClonePlot(yardPlots[0],grove,ZoneId.Grove,i,new Vector3(-4+i*3,0,-1.7f)));
+				allPlots.Add(ClonePlot(yardPlots[0],terraces,ZoneId.Terraces,i,new Vector3(-4+i*3,0,-1.7f)));
+			}
+			var cow=CloneAnimal(chicken,art,AnimalId.Cow,new Vector3(5.2f,0,4.4f));
+			var sheep=CloneAnimal(chicken,grove,AnimalId.Sheep,new Vector3(4.5f,0,3.8f));
+			var workshop=BuildShed(art,"Workshop","Workshop",new Vector3(-5.4f,0,-4.6f),3.0f);
+			var bridge=BuildShed(terraces,"Repaired crossing","Bridge",new Vector3(0,-0.05f,5.3f),1.0f);
+			var festival=new GameObject("Festival decorations").transform;festival.SetParent(terraces,false);
+			for(int i=0;i<3;i++)
+			{
+				string path=FindModel("Props","MarketStall","Stall","Table");
+				if(Place(path,festival,"Festival stall "+i,new Vector3(-4+i*4,0,2.3f),2.1f,0)==null)
+					BuildShed(festival,"Festival stand "+i,"Festival"+i,new Vector3(-4+i*4,0,2.3f),1.8f);
+			}
+			var manager=Object.FindObjectOfType<GameManager>();
+			var so=new SerializedObject(manager);
+			SetArray(so,"plots",allPlots.Cast<Object>().ToArray());
+			SetArray(so,"pens",new Object[]{chicken,sheep,cow});
+			SetArray(so,"zoneAnchors",new Object[]{world.transform,grove,terraces});
+			var definitions=AssetDatabase.FindAssets("t:ShopDefinition",new[]{"Assets/Data/Shop"})
+				.Select(g=>AssetDatabase.LoadAssetAtPath<ShopDefinition>(AssetDatabase.GUIDToAssetPath(g))).Where(x=>x!=null).OrderBy(x=>x.id).ToArray();
+			SetArray(so,"shop",definitions.Cast<Object>().ToArray());
+			SetArray(so,"buildingVisuals",new Object[]{world.transform.Find("Well - purchased")?.gameObject,sheep.gameObject,bridge,cow.gameObject,workshop,null,festival.gameObject});
+			so.ApplyModifiedPropertiesWithoutUndo();
+			var cam= camera.GetComponent<ValleyCamera>()??camera.gameObject.AddComponent<ValleyCamera>();
+			SetRefs(cam,new Dictionary<string,Object>{{"game",manager}});
+			BuildHud(manager,camera);
+			report.Add("Expanded scene: 3 zones, 8 plots, 3 animal pens, store buildings and scene-authored campaign HUD.");
+		}
+
+		private static void ConfigurePost(Camera cam)
+		{
+			var data=cam.GetUniversalAdditionalCameraData();
+			data.renderPostProcessing=true;
+			data.antialiasing=AntialiasingMode.FastApproximateAntialiasing;
+			string path="Assets/Settings/ValleyColor.asset";
+			var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+			if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,path);}
+			if(!profile.TryGet<Tonemapping>(out var tone)){tone=profile.Add<Tonemapping>(true);AssetDatabase.AddObjectToAsset(tone,profile);}
+			tone.mode.Override(TonemappingMode.Neutral);
+			if(!profile.TryGet<ColorAdjustments>(out var color)){color=profile.Add<ColorAdjustments>(true);AssetDatabase.AddObjectToAsset(color,profile);}
+			color.postExposure.Override(-0.15f);color.contrast.Override(8f);color.saturation.Override(-6f);
+			if(!profile.TryGet<Vignette>(out var vignette)){vignette=profile.Add<Vignette>(true);AssetDatabase.AddObjectToAsset(vignette,profile);}
+			vignette.intensity.Override(0.12f);vignette.smoothness.Override(0.65f);
+			var existing=GameObject.Find("Valley Global Volume");
+			var volume=existing!=null?existing.GetComponent<Volume>():new GameObject("Valley Global Volume").AddComponent<Volume>();
+			volume.isGlobal=true;volume.priority=1;volume.sharedProfile=profile;
+			EditorUtility.SetDirty(profile);
+		}
+
+		private static void BuildZoneGround(Transform root,string key)
+		{
+			var ground=new DagestanLandscapeMesh(palette.Length,100+key.Length);
+			ground.Ground(-13,13,-10,11,0.65f,(x,z)=>key=="Terraces"&&z>=3.9f&&z<=6.8f?-0.35f:-0.035f,(x,y,z)=>4+(int)(Noise(x,z,0.1f)*3));
+			ground.Save("Meadow terrace",root,ArtRoot+"/"+key+"Ground.asset",palette);
+			var walls=new DagestanLandscapeMesh(palette.Length,210);
+			walls.Wall(new Vector3(-9,0,-7),new Vector3(9,0,-7),-0.8f,1.3f,0.5f,0);
+			walls.Wall(new Vector3(-9,0,-7),new Vector3(-9,0,8),-0.8f,1.3f,0.5f,0);
+			walls.Wall(new Vector3(9,0,-7),new Vector3(9,0,8),-0.8f,1.3f,0.5f,0);
+			walls.Save("Terrace retaining walls",root,ArtRoot+"/"+key+"Walls.asset",palette);
+			var ridge=new DagestanLandscapeMesh(palette.Length,336);
+			ridge.Ground(-75,75,11,90,2.0f,MountainHeight,(x,y,z)=>z>38?10:(y>2?8:4));
+			ridge.Save("Mountain scenery",root,ArtRoot+"/"+key+"Ridge.asset",palette);
+		}
+
+		// Fallback trees are intentionally authored branched meshes, not primitive
+		// GameObjects. Imported CC0 trees are preferred whenever present.
+		private static void Branch(DagestanLandscapeMesh m,Vector3 a,Vector3 b,float ra,float rb,int mat)
+		{
+			Vector3 axis=(b-a).normalized;
+			Vector3 u=Vector3.Cross(axis,Mathf.Abs(axis.y)>0.9f?Vector3.right:Vector3.up).normalized;
+			Vector3 v=Vector3.Cross(axis,u);
+			for(int i=0;i<7;i++)
+			{
+				float t=i*2*Mathf.PI/7, n=(i+1)*2*Mathf.PI/7;
+				Vector3 d=u*Mathf.Cos(t)+v*Mathf.Sin(t),e=u*Mathf.Cos(n)+v*Mathf.Sin(n);
+				m.Triangle(a+d*ra,a+e*ra,b+e*rb,mat);
+				m.Triangle(a+d*ra,b+e*rb,b+d*rb,mat);
+			}
+		}
+		private static void Crown(DagestanLandscapeMesh m,Vector3 center,Vector3 scale,int mat)
+		{
+			const int segments=9,rings=5;
+			var ring=new Vector3[rings,segments];
+			for(int j=0;j<rings;j++) for(int i=0;i<segments;i++)
+			{
+				float phi=Mathf.PI*(j+1)/(rings+1),t=(i+j*0.26f)*Mathf.PI*2/segments;
+				float jitter=m.Range(0.87f,1.12f);
+				ring[j,i]=center+Vector3.Scale(scale,new Vector3(Mathf.Sin(phi)*Mathf.Cos(t),Mathf.Cos(phi),Mathf.Sin(phi)*Mathf.Sin(t)))*jitter;
+			}
+			for(int i=0;i<segments;i++)
+			{
+				int n=(i+1)%segments;
+				m.Triangle(center+Vector3.up*scale.y,ring[0,n],ring[0,i],mat);
+				m.Triangle(center-Vector3.up*scale.y,ring[rings-1,i],ring[rings-1,n],mat);
+				for(int j=0;j<rings-1;j++)
+				{
+					m.Triangle(ring[j,i],ring[j,n],ring[j+1,n],mat);
+					m.Triangle(ring[j,i],ring[j+1,n],ring[j+1,i],mat);
+				}
+			}
+		}
+		private static void DecorateLandscapeDetails(Transform root,string key,bool yard)
+		{
+			var trees=new DagestanLandscapeMesh(palette.Length,736+key.Length);
+			var grass=new DagestanLandscapeMesh(palette.Length,842+key.Length);
+			var treeSpots=yard?new[]{new Vector3(-8.1f,0,2.8f),new Vector3(-8.8f,0,7.2f),new Vector3(-1.6f,0,6.5f),new Vector3(6.7f,0,6.5f),new Vector3(8.7f,0,-2.5f),new Vector3(-8.5f,0,-4.5f)}:
+				new[]{new Vector3(-7,0,3.6f),new Vector3(-4,0,6.9f),new Vector3(0,0,7.1f),new Vector3(6.8f,0,7.5f),new Vector3(8,0,-3.7f),new Vector3(-7.2f,0,-3.2f),new Vector3(2.5f,0,3.7f)};
+			for(int k=0;k<treeSpots.Length;k++)
+			{
+				var p=treeSpots[k];
+				string source=FindModel("Nature",k%2==0?"Oak":"Birch","Tree");
+				if(Place(source,root,"Scenic tree "+k,p,3.6f+k%3*0.3f,k*38)!=null)continue;
+				float h=trees.Range(2.25f,3.0f);
+				Vector3 trunk=p+new Vector3(0,h,0);
+				Branch(trees,p,trunk,0.17f,0.05f,12);
+				for(int i=0;i<5;i++)
+				{
+					float t=i*2*Mathf.PI/5+k;
+					var tip=trunk+new Vector3(Mathf.Cos(t)*0.9f,trees.Range(0.0f,0.8f),Mathf.Sin(t)*0.9f);
+					Branch(trees,p+Vector3.up*h*0.56f,tip,0.075f,0.025f,12);
+					Crown(trees,tip,new Vector3(1.05f,0.85f,0.96f),4+i%4);
+				}
+				Crown(trees,trunk+Vector3.up*0.85f,new Vector3(1.2f,0.95f,1.1f),5);
+			}
+			trees.Save("Authored leafy canopy fallback",root,ArtRoot+"/"+key+"Trees.asset",palette);
+			for(int i=0;i<1100;i++)
+			{
+				float x=grass.Range(-10,10),z=grass.Range(-7,9);
+				if(Mathf.Abs(x)<6.8f&&z>-5.5f&&z<5.7f)continue;
+				if(key=="Terraces"&&z>3.9f&&z<6.8f)continue;
+				float h=grass.Range(0.12f,0.29f),w=grass.Range(0.035f,0.075f);
+				for(int b=0;b<3;b++)
+				{
+					float t=b*2.1f+i;Vector3 v=new Vector3(Mathf.Cos(t)*w,0,Mathf.Sin(t)*w);
+					Vector3 c=new Vector3(x,0.015f,z);
+					Vector3 tip=c+Vector3.up*h+v*1.5f;
+					int mat=4+i%4;
+					grass.Triangle(c-v,c+v,tip,mat);grass.Triangle(c+v,c-v,tip,mat);
+				}
+			}
+			grass.Save("Meadow grass tufts",root,ArtRoot+"/"+key+"Grass.asset",palette);
+			if(yard)
+			{
+				// Stone architecture echoes the aul on the opposite slope.
+				var main=root.Find("Aul stone house");
+				if(main!=null)
+				{
+					for(int i=0;i<5;i++)
+					{
+						var distant=Object.Instantiate(main.gameObject,root);
+						distant.name="Distant aul house "+i;
+						distant.transform.localPosition=new Vector3(-14+i*4.9f,1.2f+(i%2)*0.5f,13+i%2*1.7f);
+						distant.transform.localScale=Vector3.one*(0.62f+i%3*0.07f);
+						distant.transform.localRotation=Quaternion.Euler(0,-10+i*4,0);
+					}
+				}
+			}
+		}
+
+		private static CropPlot ClonePlot(CropPlot template,Transform parent,ZoneId zone,int index,Vector3 position)
+		{
+			var clone=Object.Instantiate(template.gameObject,parent);
+			clone.name=zone+" plot "+(index+1);clone.transform.localPosition=position;
+			var plot=clone.GetComponent<CropPlot>();var s=new SerializedObject(plot);
+			s.FindProperty("plotId").stringValue=zone.ToString().ToLowerInvariant()+"-"+(index+1);
+			s.FindProperty("zone").enumValueIndex=(int)zone;
+			s.FindProperty("startsLocked").boolValue=false;s.ApplyModifiedPropertiesWithoutUndo();
+			return plot;
+		}
+
+		private static void BuildCropStages(CropPlot plot)
+		{
+			var so=new SerializedObject(plot);
+			foreach(var crop in new[]{"Wheat","Carrot","Berry"})
+			{
+				string field=crop.ToLowerInvariant()+"Stages";
+				var stages=new Object[3];
+				for(int stage=0;stage<3;stage++)
+				{
+					string name="Art "+crop+" "+stage;
+					var old=plot.transform.Find(name);if(old!=null)Object.DestroyImmediate(old.gameObject);
+					var group=new GameObject(name).transform;group.SetParent(plot.transform,false);
+					string variant=crop=="Berry"?"Strawberry":crop;
+					string source=FindModel("Crops",variant+(stage==2?"5":stage==1?"3":"1"),variant+(stage==2?"05":stage==1?"03":"01"),crop+(stage+1));
+					if(source==null&&crop=="Berry")source=FindModel("Nature","BerryBush","Bush");
+					int count=0;
+					for(int i=0;i<9;i++)
+						if(Place(source,group,crop+" plant "+i,new Vector3(-0.7f+i%3*0.7f,0.23f,-0.7f+i/3*0.7f),new[]{0.20f,0.40f,0.68f}[stage],i*32)!=null)count++;
+					if(count==0)
+					{
+						var mesh=new DagestanLandscapeMesh(palette.Length,stage*19+crop.Length);
+						for(int i=0;i<9;i++)
+						{
+							Vector3 p=new Vector3(-0.7f+i%3*0.7f,0.23f,-0.7f+i/3*0.7f);
+							float h=0.12f+stage*0.15f;
+							if(crop=="Wheat")
+							{
+								for(int k=0;k<4;k++)
+								{
+									var top=p+new Vector3((k-1.5f)*0.045f,h+0.06f,0.025f*k);
+									Branch(mesh,p,top,0.012f,0.005f,5);
+									if(stage==2)Crown(mesh,top,new Vector3(0.032f,0.105f,0.032f),3);
+								}
+							}
+							else
+							{
+								for(int k=0;k<5;k++)
+								{
+									float a=k*2*Mathf.PI/5;
+									var tip=p+new Vector3(Mathf.Cos(a)*h*0.65f,h,Mathf.Sin(a)*h*0.65f);
+									Crown(mesh,tip,new Vector3(h*0.34f,h*0.55f,h*0.34f),4+k%4);
+								}
+								if(crop=="Berry"&&stage==2)
+									for(int k=0;k<3;k++)Crown(mesh,p+new Vector3((k-1)*0.085f,h*0.55f,0.09f),new Vector3(0.065f,0.065f,0.065f),17);
+							}
+						}
+						mesh.Save(crop+" authored plant mesh",group,ArtRoot+"/"+crop+"Stage"+stage+".asset",palette);
+					}
+					group.gameObject.SetActive(false);stages[stage]=group.gameObject;
+				}
+				SetArray(so,field,stages);
+			}
+			foreach(Transform child in plot.transform)
+				if(child.name.StartsWith("Wheat - Stage"))child.gameObject.SetActive(false);
+			so.ApplyModifiedPropertiesWithoutUndo();
+		}
+
+		private static AnimalPen CloneAnimal(AnimalPen chicken,Transform parent,AnimalId id,Vector3 pos)
+		{
+			var clone=Object.Instantiate(chicken.gameObject,parent);
+			clone.name=id+" enclosure";clone.transform.localPosition=pos;
+			var pen=clone.GetComponent<AnimalPen>();
+			var def=AssetDatabase.LoadAssetAtPath<AnimalDefinition>("Assets/Data/Animals/"+id+".asset");
+			SetRefs(pen,new Dictionary<string,Object>{{"definition",def}});
+			var s=new SerializedObject(pen);
+			var visual=s.FindProperty("animalVisual").objectReferenceValue as GameObject;
+			if(visual!=null)
+			{
+				foreach(Transform child in visual.transform)child.gameObject.SetActive(false);
+				var old=visual.transform.Find("Imported chicken");if(old!=null)Object.DestroyImmediate(old.gameObject);
+				var wander=visual.GetComponent<AnimalWander>();if(wander!=null)wander.enabled=false;
+			}
+			DecorateChicken(pen);
+			clone.SetActive(false);
+			return pen;
+		}
+
+		private static GameObject BuildShed(Transform parent,string name,string key,Vector3 pos,float height)
+		{
+			var root=new GameObject(name).transform;root.SetParent(parent,false);root.localPosition=pos;
+			var mesh=new DagestanLandscapeMesh(palette.Length,191+key.Length);
+			if(key=="Bridge")
+			{
+				for(int i=0;i<13;i++)mesh.Stone(new Vector3(0,0.16f,-1.5f+i*0.25f),new Vector3(1.55f,0.17f,0.24f),0,13,0.03f);
+				foreach(float x in new[]{-0.8f,0.8f})
+				{
+					for(int i=0;i<4;i++)mesh.Stone(new Vector3(x,0.63f,-1.5f+i),new Vector3(0.13f,0.9f,0.13f),0,12,0.02f);
+					mesh.Stone(new Vector3(x,1.0f,0),new Vector3(0.12f,0.12f,3.1f),0,13,0.02f);
+				}
+			}
+			else
+			{
+				float half=height*0.55f,depth=height*0.4f;
+				mesh.Wall(new Vector3(-half,0,depth),new Vector3(half,0,depth),0,height*0.65f,0.3f,0);
+				mesh.Wall(new Vector3(-half,0,-depth),new Vector3(-half,0,depth),0,height*0.65f,0.3f,0);
+				mesh.Wall(new Vector3(half,0,-depth),new Vector3(half,0,depth),0,height*0.65f,0.3f,0);
+				for(int i=0;i<12;i++)
+				{
+					float x=-half-0.12f+i*(2*half+0.24f)/12;
+					mesh.Stone(new Vector3(x,height*0.72f,0),new Vector3((2*half+0.24f)/12-0.01f,0.14f,depth*2+0.4f),0,12+i%2,0.02f);
+				}
+				mesh.Stone(new Vector3(0,height*0.22f,-depth-0.02f),new Vector3(height*0.6f,height*0.09f,0.65f),0,13);
+			}
+			mesh.Save(name+" mesh",root,ArtRoot+"/"+key+".asset",palette);return root.gameObject;
+		}
+
+		private static void SetArray(SerializedObject so,string field,Object[] values)
+		{
+			var p=so.FindProperty(field);if(p==null)throw new InvalidOperationException("Missing serialized field "+field);
+			p.arraySize=values.Length;for(int i=0;i<values.Length;i++)p.GetArrayElementAtIndex(i).objectReferenceValue=values[i];
+		}
+		private static void SetRefs(Object target,Dictionary<string,Object> values)
+		{
+			var so=new SerializedObject(target);
+			foreach(var pair in values)
+			{
+				var p=so.FindProperty(pair.Key);if(p==null)throw new InvalidOperationException("Missing serialized field "+pair.Key);
+				p.objectReferenceValue=pair.Value;
+			}
+			so.ApplyModifiedPropertiesWithoutUndo();
+		}
+
+		private static readonly Color Cream=new Color32(245,231,198,255);
+		private static readonly Color Ink=new Color32(81,57,38,255);
+		private static readonly Color Green=new Color32(86,118,69,255);
+		private static TMP_FontAsset font;
+		private static Sprite rounded;
+
+		private static RectTransform Rect(string name,Transform parent,Vector2 min,Vector2 max,Vector2 offset,Vector2 size)
+		{
+			var o=new GameObject(name,typeof(RectTransform));o.layer=5;
+			var r=(RectTransform)o.transform;r.SetParent(parent,false);r.anchorMin=min;r.anchorMax=max;r.anchoredPosition=offset;r.sizeDelta=size;return r;
+		}
+		private static Image Plate(RectTransform r,Color color,bool raycast=true)
+		{
+			var im=r.gameObject.AddComponent<Image>();im.sprite=rounded;im.type=Image.Type.Sliced;im.color=color;im.raycastTarget=raycast;return im;
+		}
+		private static TMP_Text Label(string name,Transform parent,Vector2 min,Vector2 max,Vector2 offset,Vector2 size,string value,float pixels,Color color)
+		{
+			var r=Rect(name,parent,min,max,offset,size);var t=r.gameObject.AddComponent<TextMeshProUGUI>();t.font=font;t.text=value;t.color=color;t.fontSize=pixels;
+			t.enableAutoSizing=true;t.fontSizeMin=pixels*0.62f;t.fontSizeMax=pixels;t.alignment=TextAlignmentOptions.Center;t.raycastTarget=false;
+			t.margin=new Vector4(12,4,12,4);return t;
+		}
+		private static Button UiButton(string name,Transform parent,Vector2 min,Vector2 max,Vector2 offset,Vector2 size,string title,out TMP_Text label,Color? tint=null)
+		{
+			var r=Rect(name,parent,min,max,offset,size);var image=Plate(r,tint??Green);
+			var button=r.gameObject.AddComponent<Button>();button.targetGraphic=image;
+			label=Label("Label",r,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,title,26,Color.white);return button;
+		}
+		private static RectTransform Modal(string name,Transform root,Vector2 size)
+		{
+			var r=Rect(name,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,size);Plate(r,Cream);return r;
+		}
+		private static Sprite RoundedSprite()
+		{
+			const string dir="Assets/UI";Directory.CreateDirectory(dir);
+			const string path=dir+"/CreamPanel.png";
+			if(!File.Exists(path))
+			{
+				var tex=new Texture2D(96,96,TextureFormat.RGBA32,false);
+				for(int y=0;y<96;y++)for(int x=0;x<96;x++)
+				{
+					float dx=Mathf.Max(0,Mathf.Abs(x-47.5f)-29),dy=Mathf.Max(0,Mathf.Abs(y-47.5f)-29);
+					float alpha=Mathf.Clamp01(18.5f-Mathf.Sqrt(dx*dx+dy*dy));
+					tex.SetPixel(x,y,new Color(1,1,1,alpha));
+				}
+				tex.Apply();File.WriteAllBytes(path,tex.EncodeToPNG());Object.DestroyImmediate(tex);
+			}
+			AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+			var importer=AssetImporter.GetAtPath(path) as TextureImporter;
+			if(importer!=null&&(importer.textureType!=TextureImporterType.Sprite||importer.spriteBorder.x!=20))
+			{
+				importer.textureType=TextureImporterType.Sprite;importer.spriteImportMode=SpriteImportMode.Single;
+				importer.spriteBorder=new Vector4(20,20,20,20);importer.alphaIsTransparency=true;
+				importer.mipmapEnabled=false;importer.SaveAndReimport();
+			}
+			return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+		}
+		private static void BuildHud(GameManager game,Camera camera)
+		{
+			var original=Object.FindObjectOfType<FarmHUD>(true);
+			var canvas=original!=null?original.GetComponent<Canvas>():Object.FindObjectOfType<Canvas>(true);
+			if(canvas==null)throw new InvalidOperationException("Missing original Canvas.");
+			var originalText=canvas.GetComponentsInChildren<TMP_Text>(true).FirstOrDefault(t=>t.font!=null);
+			font=originalText!=null?originalText.font:TMP_Settings.defaultFontAsset;
+			rounded=RoundedSprite();
+			if(original!=null)original.enabled=false;
+			var existing=canvas.transform.Find("Valley HUD");
+			if(existing!=null)Object.DestroyImmediate(existing.gameObject);
+			foreach(Transform child in canvas.transform)child.gameObject.SetActive(false);
+			var root=Rect("Valley HUD",canvas.transform,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
+			var quest=Rect("Objective",root,new Vector2(0,1),new Vector2(0,1),new Vector2(355,-57),new Vector2(670,82));Plate(quest,Cream,false);
+			var questLabel=Label("Quest",quest,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,"Задание",29,Ink);
+			var coins=Rect("Coins",root,new Vector2(1,1),new Vector2(1,1),new Vector2(-220,-55),new Vector2(210,74));Plate(coins,new Color32(114,79,44,255),false);
+			var coinLabel=Label("Coins",coins,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,"● 150",32,Cream);
+			var pause=UiButton("Pause",root,Vector2.one,Vector2.one,new Vector2(-64,-55),new Vector2(80,74),"Ⅱ",out _,new Color32(114,79,44,255));
+			var zoneLabel=Label("Location",root,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-110),new Vector2(500,42),"Горный двор",28,Cream);
+			var notice=Rect("Notice",root,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,126),new Vector2(740,50));Plate(notice,new Color32(58,62,43,225),false);
+			var noticeLabel=Label("Notice text",notice,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,"",25,Cream);
+			Button Nav(string name,int i)
+			{
+				return UiButton(name,root,new Vector2(1,0),new Vector2(1,0),new Vector2(-94-i*175,54),new Vector2(158,82),name,out _,new Color32(116,83,49,255));
+			}
+			var map=Nav("Карта",0);var shopButton=Nav("Лавка",1);var tasks=Nav("Задания",2);var orders=Nav("Заказы",3);var stock=Nav("Склад",4);
+			var panel=Modal("Context window",root,new Vector2(820,680));
+			var title=Label("Title",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-44),new Vector2(-110,70),"",38,Ink);
+			var body=Label("Body",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-178),new Vector2(-55,194),"",28,Ink);
+			var close=UiButton("Close",panel,Vector2.one,Vector2.one,new Vector2(-40,-39),new Vector2(62,60),"×",out _,new Color32(145,84,53,255));
+			var actionButtons=new Object[7];var labels=new Object[7];
+			for(int i=0;i<7;i++)
+			{
+				var b=UiButton("Action "+i,panel,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(i%2==0?-188:188,300-i/2*72),new Vector2(355,62),"",out TMP_Text l);
+				actionButtons[i]=b;labels[i]=l;
+			}
+			var match=Modal("Match three",root,new Vector2(760,780));
+			var miniLabel=Label("Score",match,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-42),new Vector2(-110,64),"Три в ряд",29,Ink);
+			var matchClose=UiButton("Close",match,Vector2.one,Vector2.one,new Vector2(-39,-38),new Vector2(61,60),"×",out _,new Color32(145,84,53,255));
+			var matchRetry=UiButton("Retry",match,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,42),new Vector2(330,65),"Попробовать снова",out _);
+			var matchCells=new Object[25];var matchLabels=new Object[25];
+			for(int i=0;i<25;i++)
+			{
+				var b=UiButton("Cell "+i,match,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2((i%5-2)*120,(2-i/5)*120-12),new Vector2(110,110),"",out TMP_Text l);
+				matchCells[i]=b;matchLabels[i]=l;
+			}
+			var reaction=Modal("Reaction",root,new Vector2(850,430));
+			var reactionLabel=Label("Score",reaction,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-55),new Vector2(-100,90),"Точный сбор",31,Ink);
+			var reactionClose=UiButton("Close",reaction,Vector2.one,Vector2.one,new Vector2(-40,-40),new Vector2(62,60),"×",out _,new Color32(145,84,53,255));
+			var track=Rect("Track",reaction,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,new Vector2(700,58));Plate(track,new Color32(118,91,67,255),false);
+			var target=Rect("Success zone",track,new Vector2(.39f,0),new Vector2(.61f,1),Vector2.zero,Vector2.zero);Plate(target,Green,false);
+			var marker=Rect("Marker",track,new Vector2(0,0),new Vector2(0,1),Vector2.zero,new Vector2(12,10));Plate(marker,Color.white,false);
+			var stop=UiButton("Stop",reaction,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(-155,70),new Vector2(280,70),"Остановить",out _);
+			var retry=UiButton("Retry",reaction,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(155,70),new Vector2(280,70),"Повторить",out _);
+			var hud=root.gameObject.AddComponent<ValleyHUD>();
+			SetRefs(hud,new Dictionary<string,Object>{
+				{"game",game},{"worldCamera",camera},{"safeArea",root},{"questLabel",questLabel},{"coinLabel",coinLabel},{"zoneLabel",zoneLabel},{"noticeLabel",noticeLabel},
+				{"tasksButton",tasks},{"shopButton",shopButton},{"mapButton",map},{"ordersButton",orders},{"stockButton",stock},{"pauseButton",pause},{"panel",panel.gameObject},
+				{"panelTitle",title},{"panelBody",body},{"closeButton",close},{"matchPanel",match.gameObject},{"reactionPanel",reaction.gameObject},{"miniLabel",miniLabel},{"reactionLabel",reactionLabel},
+				{"matchRetry",matchRetry},{"matchClose",matchClose},{"reactionStop",stop},{"reactionRetry",retry},{"reactionClose",reactionClose},
+				{"reactionTrack",track},{"reactionTarget",target},{"reactionMarker",marker}});
+			var so=new SerializedObject(hud);SetArray(so,"actions",actionButtons);SetArray(so,"actionLabels",labels);SetArray(so,"matchCells",matchCells);SetArray(so,"matchLabels",matchLabels);so.ApplyModifiedPropertiesWithoutUndo();
+			panel.gameObject.SetActive(false);match.gameObject.SetActive(false);reaction.gameObject.SetActive(false);
+		}
+	}
+}

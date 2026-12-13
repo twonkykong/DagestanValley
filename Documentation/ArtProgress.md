@@ -1,23 +1,19 @@
-# Mountain Yard — art authoring pass
-## Current commit
-Editor-only CC0 pack downloader and scene authoring tools, plus custom landscape/architecture mesh source. No ZIP or third-party binary has been downloaded into this GitHub commit: the remote environment could not resolve the archive host. Unity compilation and screenshots have not been verified. This is not a finished visual pass.
+# Valley expansion — art and campaign iteration
 
-## Local instructions (Unity 2022.3.62f3)
-1. Pull main. Open the project and wait for compilation.
-2. Menu **Dagestan Valley → Art → 1. Download CC0 models and build Mountain Yard**. The first run may transfer about 300 MB of free archives. Archive cache is under Library/DagestanArtCache; repeat runs reuse downloaded ZIPs. No third-party scripts or Unity packages are executed.
-3. The tool extracts supported models and textures under Assets/ThirdParty, refreshes the AssetDatabase, opens FarmWorld and saves ordinary scene objects, URP materials and generated mesh assets. It does not create any scene objects at runtime. It does not touch the campaign/economy scripts.
-4. Review the Game view and test the original Q01–Q05 loop. If the editor reports a missing resource or incorrect material, read Documentation/LocalArtImportReport.txt and LocalArtBuildReport.txt.
-5. For rebuilding without network, choose **2. Build Mountain Yard from local assets**. The builder is designed for the current two-plot vertical slice only. Do not run after expanding the gameplay scene without revising the builder.
-6. Commit Assets and ProjectSettings (including .meta) after checking results. Do not commit the Library archive cache. Do not upload unlicensed extra resources.
+## Build
+Pull main in Unity 2022.3.62f3. With the game stopped, run **Dagestan Valley → Art → 1. Download CC0 models and build Mountain Yard** if model archives were not downloaded successfully, otherwise **2. Build Mountain Yard from local assets**. The second command now also builds Grove and Terraces, serialized Canvas panels, camera bindings and campaign links. It writes the resulting scene and mesh/material/volume assets to disk. No runtime scene or Canvas construction. Existing saves are migrated by counting delivered story order IDs.
 
-## Sources (all CC0 per linked source)
-- Quaternius Medieval Village MegaKit Standard: https://opengameart.org/content/medieval-village-megakit
-- Quaternius Stylized Nature MegaKit Standard: https://opengameart.org/content/stylized-nature-megakit
-- Quaternius LowPoly Crops Pack: https://opengameart.org/content/lowpoly-crops-pack
-- Quaternius LowPoly Animated Farm Animal Pack: https://opengameart.org/content/lowpoly-animated-farm-animal-pack
-- CDmir / TinyWorlds Chicken (animated): https://opengameart.org/content/chicken-animated
-- Quaternius Fantasy Props MegaKit Standard: https://opengameart.org/content/fantasy-props-megakit
-CC0: https://creativecommons.org/publicdomain/zero/1.0/
+The repository cannot read locally generated scenes and assets until the user commits them. The updated source code is versioned; the assembled result must be generated once in the user's Unity and committed with all .meta files. Do not overwrite local edits; the command asks to save open scenes first. Back up or commit the existing scene before running.
 
-## Known limitations
-The download sources and stated licenses were checked, but archive formats, model names, textures, rig and animation clip compatibility were not verified. The chicken pack may contain only a Blender file or a non-Unity animation format. If the appropriate model cannot be imported, the tool retains the original visual and reports the failure; it does not pretend a model is present. If Idle/Walk clips cannot be bound, decorative movement is disabled to avoid sliding. The current courtyard layout is an initial art pass; house and mountains are authored mesh geometry, not an approved recreation of the reference. Imported architecture modules are downloaded for subsequent visual integration; the current main house uses authored masonry. Grove, Terraces, sheep/cow prefab setup, foliage material tuning, UI redesign, sound and complete campaign still remain. A Unity screenshot and hands-on playtest are required before approving visual fidelity.
+## Changes
+- Closer orthographic camera, darker and less varied ground palette, warmer neutral lighting, URP neutral tonemapping/color adjustments/subtle vignette.
+- Native mesh foliage, authored branched trees if licensed model not found, distant stone aul houses, more environmental detail.
+- Three zones, 2+3+3 plots, stage visuals for all cultures, model lookup for sheep/cow, workshop, bridge, festival decor.
+- New smaller cream/wood HUD, modal plot/animal/shop/map/order/stock/quest panels, pause/new game/final and both mini-games.
+- Q01–Q16 progression, two order slots, eleven story order templates, repeatable orders, wood renewal, workshop, purchases and final supply.
+- Keyboard and mouse pan/zoom plus mobile touch pan/pinch.
+
+## Explicitly not verified / incomplete
+No Unity Editor or access to local generated files here. No compilation, screenshots, target builds or playtest in this environment. The assets are only downloaded by the local installer and their names/rigs are not verified; if a model is missing the build logs it (cow/sheep may be invisible). The river, new zones, authored architecture and procedural vegetation are initial art, not final approved art. UI icons, separate main menu/settings/audio, cinematic/dialogues, full animal animation tuning and precise visual matching remain. GDD does not specify story order templates/rewards 2–11 or the finale reward; these are provisional documented balance choices. Q14 requires 11 total and 11 story orders so all required story orders are seen. Check the acceptance matrix, do not claim a complete game or 45–75 minutes until tested.
+
+Sources and licenses remain in AssetLicenses.md. LocalArtImportReport.txt and LocalArtBuildReport.txt are important: if foliage and animal model paths cannot be matched, send these reports rather than assuming downloads succeeded.

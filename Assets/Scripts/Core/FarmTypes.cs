@@ -47,6 +47,7 @@ namespace DagestanValley.Core
 		public int coins = BalanceDefaults.StartingCoins;
 		public int currentQuestId = 1;
 		public int totalOrdersDelivered;
+		public int storyOrdersDelivered;
 		public ZoneId activeZone = ZoneId.Yard;
 		public ZoneId[] unlockedZones = { ZoneId.Yard };
 		public PurchaseId[] placedBuildings = Array.Empty<PurchaseId>();

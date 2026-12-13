@@ -17,7 +17,7 @@ namespace DagestanValley.EditorTools
 {
 	/// <summary>One-time authoring command. Produces regular scene objects, meshes,
 	/// materials, prefab instances and Animator assets. No runtime scene generator.</summary>
-	public static class MountainYardArt
+	public static partial class MountainYardArt
 	{
 		private const string ScenePath = "Assets/Scenes/FarmWorld.unity";
 		private const string ArtRoot = "Assets/Models/Environment/MountainYard";
@@ -33,8 +33,8 @@ namespace DagestanValley.EditorTools
 			if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
 			if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 			var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-			var plots = Object.FindObjectsOfType<CropPlot>(true);
-			var pen = Object.FindObjectsOfType<AnimalPen>(true).FirstOrDefault();
+			var plots = Object.FindObjectsOfType<CropPlot>(true).Where(p => p.Zone == DagestanValley.Core.ZoneId.Yard).ToArray();
+			var pen = Object.FindObjectsOfType<AnimalPen>(true).FirstOrDefault(p => p.Id == DagestanValley.Core.AnimalId.Chicken);
 			var camera = Camera.main;
 			var world = scene.GetRootGameObjects().FirstOrDefault(o =>
 				o.name.StartsWith("Mountain Yard", StringComparison.Ordinal) && o.name != GeneratedName);
@@ -80,6 +80,7 @@ namespace DagestanValley.EditorTools
 				DecorateWell(world.transform);
 				ConfigureCamera(camera);
 				ConfigureLighting(scene.GetRootGameObjects());
+				PolishAndExpand(scene, world, art, plots, pen, camera);
 
 				EditorSceneManager.MarkSceneDirty(scene);
 				AssetDatabase.SaveAssets();
@@ -203,23 +204,24 @@ namespace DagestanValley.EditorTools
 		{
 			return new[]
 			{
-				MaterialAsset("Limestone Warm", "B49A75"),	// 0–3 masonry
-				MaterialAsset("Limestone Honey", "C9B08A"),
-				MaterialAsset("Limestone Shadow", "95856C"),
-				MaterialAsset("Limestone Light", "D4BE98"),
-				MaterialAsset("Meadow Sage", "70834A"),		// 4–7 foreground
-				MaterialAsset("Meadow Olive", "81934E"),
-				MaterialAsset("Meadow Gold", "929A56"),
-				MaterialAsset("Meadow Dark", "607942"),
+				MaterialAsset("Limestone Warm", "A59176"),	// 0–3 masonry
+				MaterialAsset("Limestone Honey", "B39E82"),
+				MaterialAsset("Limestone Shadow", "998870"),
+				MaterialAsset("Limestone Light", "BEAA8D"),
+				MaterialAsset("Meadow Sage", "5E7446"),		// 4–7 foreground
+				MaterialAsset("Meadow Olive", "62794A"),
+				MaterialAsset("Meadow Gold", "697F4D"),
+				MaterialAsset("Meadow Dark", "586F43"),
 				MaterialAsset("Rock Slate", "7B8175"),		// 8–11 landscape
 				MaterialAsset("Rock Sand", "9C9680"),
-				MaterialAsset("Distant Ridge", "768D98"),
-				MaterialAsset("Distant Blue", "91A8B1"),
+				MaterialAsset("Distant Ridge", "6F8498"),
+				MaterialAsset("Distant Blue", "8A9DAF"),
 				MaterialAsset("Walnut", "68452C"),			// 12–16 props
 				MaterialAsset("Weathered Timber", "957044"),
 				MaterialAsset("Window Shadow", "353A34"),
 				MaterialAsset("Garden Soil", "76533B"),
-				MaterialAsset("Water Turquoise", "568B8E", 0.65f)
+				MaterialAsset("Water Turquoise", "568B8E", 0.65f),
+				MaterialAsset("Berry Crimson", "9C4148")
 			};
 		}
 
@@ -253,9 +255,9 @@ namespace DagestanValley.EditorTools
 		private static void CreateLandscape(Transform parent)
 		{
 			var foreground = new DagestanLandscapeMesh(palette.Length, 431);
-			foreground.Ground(-24, 24, -23, 16, 0.9f, NearHeight,
+			foreground.Ground(-24, 24, -23, 16, 0.55f, NearHeight,
 				(x, y, z) => y < -2.7f && Noise(x,z,0.2f) > 0.61f ? 8 :
-					4 + Mathf.Clamp(Mathf.FloorToInt(Noise(x,z,0.35f) * 4f),0,3));
+					4 + Mathf.Clamp(Mathf.FloorToInt(Noise(x,z,0.09f) * 4f),0,3));
 			foreground.Save("Terraced green valley", parent, ArtRoot + "/YardGround.asset", palette);
 
 			var mountains = new DagestanLandscapeMesh(palette.Length, 812);
@@ -436,9 +438,9 @@ namespace DagestanValley.EditorTools
 
 		private static void PopulateNature(Transform art)
 		{
-			string a = FindModel("Nature","OakTree","Oak","Tree1","Tree");
-			string b = FindModel("Nature","BirchTree","Birch","Tree2","Tree");
-			string c = FindModel("Nature","PineTree","Pine","Tree3","Tree");
+			string a = FindModel("Nature","OakTree","TreeOak","Oak","Tree1","Tree");
+			string b = FindModel("Nature","BirchTree","TreeBirch","Birch","Tree2","Tree");
+			string c = FindModel("Nature","PineTree","TreePine","Pine","Tree3","Tree");
 			string rock = FindModel("Nature","Rock1","Rock","Boulder");
 			string bush = FindModel("Nature","Bush1","Bush","Shrub");
 			string grass = FindModel("Nature","Grass1","Grass");
@@ -584,16 +586,17 @@ namespace DagestanValley.EditorTools
 			var visual = serialized.FindProperty("animalVisual").objectReferenceValue as GameObject;
 			if (visual == null) return;
 			var wander = visual.GetComponent<AnimalWander>();
-			string path = FindModel("Chicken","Chicken","Hen");
-			if (path == null) path = FindModel("Animals","Chicken","Hen");
+			string animalName=pen.Id.ToString();
+			string path=pen.Id==DagestanValley.Core.AnimalId.Chicken?FindModel("Chicken","Chicken","Hen"):null;
+			if(path==null)path=FindModel("Animals",animalName,animalName+"Animated");
 			if (path == null)
 			{
-				report.Add("Chicken model unavailable: previous visuals retained. Chicken archive may require Blender export.");
+				report.Add(animalName+" model unavailable: previous visuals retained; see asset report.");
 				return;
 			}
 			var previous = visual.transform.Find("Imported chicken");
 			if (previous != null) Object.DestroyImmediate(previous.gameObject);
-			var model = Place(path,visual.transform,"Imported chicken",Vector3.zero,0.55f,0f);
+			var model = Place(path,visual.transform,"Imported chicken",Vector3.zero,pen.Id==DagestanValley.Core.AnimalId.Cow?1.55f:pen.Id==DagestanValley.Core.AnimalId.Sheep?1.0f:0.55f,0f);
 			if (model == null)
 			{
 				report.Add("Chicken model could not be instantiated: " + path);
@@ -609,7 +612,7 @@ namespace DagestanValley.EditorTools
 			var animator = model.GetComponentInChildren<Animator>(true);
 			if (animator != null && idle != null && walk != null)
 			{
-				string controllerPath = "Assets/Animations/ChickenArt.controller";
+				string controllerPath = "Assets/Animations/"+animalName+"Art.controller";
 				var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
 				if (controller == null)
 				{
@@ -636,12 +639,12 @@ namespace DagestanValley.EditorTools
 					so.ApplyModifiedPropertiesWithoutUndo();
 					wander.enabled=true;
 				}
-				report.Add("Chicken imported with Idle/Walk controller. Eating clip: " + (eat != null ? eat.name : "missing; idle fallback"));
+				report.Add(animalName+" imported with Idle/Walk controller. Eating clip: " + (eat != null ? eat.name : "missing; idle fallback"));
 			}
 			else
 			{
 				if (wander != null) wander.enabled=false; // No sliding without a working walk clip.
-				report.Add("Chicken mesh imported; animation binding incomplete. Imported clips: " + string.Join(", ",clips.Select(clip=>clip.name)));
+				report.Add(animalName+" mesh imported; animation binding incomplete. Imported clips: " + string.Join(", ",clips.Select(clip=>clip.name)));
 			}
 		}
 
@@ -679,9 +682,9 @@ namespace DagestanValley.EditorTools
 		private static void ConfigureCamera(Camera camera)
 		{
 			camera.orthographic=true;
-			camera.orthographicSize=12.6f;
-			camera.transform.position=new Vector3(11.5f,22f,-24f);
-			camera.transform.LookAt(new Vector3(0,0.25f,2.5f));
+			camera.orthographicSize=8.6f;
+			camera.transform.position=new Vector3(7f,15f,-23f);
+			camera.transform.LookAt(new Vector3(0,0.4f,2f));
 			camera.farClipPlane=220;
 			camera.clearFlags=CameraClearFlags.SolidColor;
 			camera.backgroundColor=new Color(0.65f,0.76f,0.80f);
@@ -694,15 +697,15 @@ namespace DagestanValley.EditorTools
 			if (light==null) light=new GameObject("Sun - warm afternoon").AddComponent<Light>();
 			light.type=LightType.Directional;
 			light.transform.rotation=Quaternion.Euler(42,-38,0);
-			light.color=new Color(1f,0.91f,0.77f);
-			light.intensity=1.2f;
+			light.color=new Color(1f,0.94f,0.85f);
+			light.intensity=0.82f;
 			light.shadows=LightShadows.Soft;
 			light.shadowStrength=0.78f;
 			RenderSettings.sun=light;
 			RenderSettings.ambientMode=AmbientMode.Trilight;
-			RenderSettings.ambientSkyColor=new Color(0.73f,0.78f,0.78f);
-			RenderSettings.ambientEquatorColor=new Color(0.53f,0.52f,0.43f);
-			RenderSettings.ambientGroundColor=new Color(0.32f,0.34f,0.26f);
+			RenderSettings.ambientSkyColor=new Color(0.53f,0.60f,0.63f);
+			RenderSettings.ambientEquatorColor=new Color(0.40f,0.44f,0.35f);
+			RenderSettings.ambientGroundColor=new Color(0.25f,0.28f,0.22f);
 			RenderSettings.fog=true;
 			RenderSettings.fogMode=FogMode.Linear;
 			RenderSettings.fogColor=new Color(0.65f,0.76f,0.80f);
