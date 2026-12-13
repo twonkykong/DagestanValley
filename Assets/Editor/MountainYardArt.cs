@@ -256,7 +256,7 @@ namespace DagestanValley.EditorTools
 
 		private static float NearHeight(float x,float z)
 		{
-			float edge=Mathf.Max(Mathf.Abs(x)-12.8f,Mathf.Abs(z)-11.8f);
+			float edge=Mathf.Max(Mathf.Abs(x)-20f,Mathf.Abs(z)-16.5f);
 			float slope=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,12,edge));
 			return -.055f-slope*(1.9f+3.1f*Noise(x,z,.095f));
 		}
@@ -268,31 +268,31 @@ namespace DagestanValley.EditorTools
 
 		private static float ValleyChannel(float z)
 		{
-			return 5.8f+4.4f*Mathf.Sin(z*.046f)+1.4f*Mathf.Sin(z*.137f);
+			return 8f+4.4f*Mathf.Sin((z-5)*.046f)+1.4f*Mathf.Sin((z-5)*.137f);
 		}
 
 		private static float MountainHeight(float x,float z)
 		{
 			// A sculpted V-shaped ravine. Heights are relative to the camera's
 			// projected horizon, rather than a stack of arbitrary Perlin hills.
-			float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(11.8f,19,z));
+			float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(16.5f,24,z));
 			float channel=ValleyChannel(z);
 			float bank=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.7f,15f,Mathf.Abs(x-channel)));
 			float jagged=.65f*Noise(x,z,.072f,8)+.25f*Noise(x,z,.17f,3)+.10f*Noise(x,z,.31f);
 			float left=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,9,channel-x));
-			float near=Bell(z,25+3*Mathf.Sin(x*.11f),7.5f)*(7+4*jagged+left*2.7f)*bank;
-			float mid=Bell(z,49+5*Mathf.Sin(x*.07f+1.6f),12f)*(11+4*jagged)*Mathf.Lerp(.30f,1,bank);
+			float near=Bell(z,32+3*Mathf.Sin(x*.11f),7.5f)*(7+4*jagged+left*2.7f)*bank;
+			float mid=Bell(z,55+5*Mathf.Sin(x*.07f+1.6f),12f)*(11+4*jagged)*Mathf.Lerp(.30f,1,bank);
 			float far=Bell(z,80+7*Mathf.Sin(x*.066f-.7f),15f)*(14+5*jagged);
 			float last=Bell(z,114+5*Mathf.Sin(x*.065f),18f)*(16+4*jagged);
 			float ridge=Mathf.Max(Mathf.Max(near,mid),Mathf.Max(far,last));
-			float floor=-.72f*(z-10)-5.9f;
+			float floor=-.72f*(z-15)-4.5f;
 			return Mathf.Lerp(NearHeight(x,z),floor+ridge+(Noise(x,z,.22f)-.5f)*.65f*bank,blend);
 		}
 
 		private static float SurfaceHeight(float x,float z,string key)
 		{
-			float h=z>11.8f?MountainHeight(x,z):NearHeight(x,z);
-			if(key=="Terraces"&&Mathf.Abs(x)<12.8f)h-=(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.9f,1.9f,Mathf.Abs(z-5.3f))))*.42f;
+			float h=z>16.5f?MountainHeight(x,z):NearHeight(x,z);
+			if(key=="Terraces"&&Mathf.Abs(x)<18.0f)h-=(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.9f,1.9f,Mathf.Abs(z-5.3f))))*.42f;
 			return h;
 		}
 
@@ -304,14 +304,11 @@ namespace DagestanValley.EditorTools
 		private static void CreateLandscape(Transform parent)
 		{
 			ContinuousTerrain(parent,"Yard");
-
-			var terraces = new DagestanLandscapeMesh(palette.Length, 651);
-			terraces.Wall(new Vector3(-11,0,-9), new Vector3(11,0,-9), -1.35f, 1.35f, 0.65f, 0);
-			terraces.Wall(new Vector3(-11,0,-9), new Vector3(-11,0,9), -1.15f, 1.15f, 0.65f, 0);
-			terraces.Wall(new Vector3(11,0,-9), new Vector3(11,0,9), -1.15f, 1.15f, 0.65f, 0);
-			terraces.Wall(new Vector3(-15,0,-13), new Vector3(15,0,-13), -2.9f, 0.9f, 0.65f, 0);
-			terraces.Save("Dry stone retaining walls", parent, ArtRoot + "/RetainingWalls.asset", palette);
-			report.Add("Authored mesh assets: terraced ground, ridged mountain terrain, stone retaining walls.");
+			var walls=new DagestanLandscapeMesh(palette.Length,651);
+			walls.Wall(new Vector3(-18,0,-15),new Vector3(18,0,-15),-.65f,.65f,.7f,0);
+			walls.Wall(new Vector3(-18,0,-15),new Vector3(-18,0,14),-.65f,.65f,.7f,0);
+			walls.Wall(new Vector3(18,0,-15),new Vector3(18,0,14),-.65f,.65f,.7f,0);
+			walls.Save("Dry stone retaining walls",parent,ArtRoot+"/RetainingWalls.asset",palette);
 		}
 
 		private static void CreateHouse(Transform parent)
@@ -320,7 +317,7 @@ namespace DagestanValley.EditorTools
 			// in combined meshes, rather than a visible cube placeholder.
 			var house = new GameObject("Aul stone house").transform;
 			house.SetParent(parent, false);
-			house.localPosition = new Vector3(-7.0f,0,4.3f);
+			house.localPosition = new Vector3(-12.2f,0,5.9f);
 			house.localScale=new Vector3(1.13f,.82f,1.12f);
 			var walls = new DagestanLandscapeMesh(palette.Length, 934);
 			Vector3 l = new Vector3(-2.6f,0,-1.7f), r = new Vector3(2.6f,0,-1.7f);
@@ -367,23 +364,25 @@ namespace DagestanValley.EditorTools
 		private static void CreatePathsAndTerraces(Transform parent)
 		{
 			var paths=new DagestanLandscapeMesh(palette.Length,348);
-			Pave(paths,new[]{new Vector2(-1.2f,-10.7f),new Vector2(-2.2f,-7.2f),new Vector2(-3.8f,-3.8f),new Vector2(-5.7f,.5f),new Vector2(-6.9f,1.1f)},1.85f);
-			Pave(paths,new[]{new Vector2(-3.8f,-3.8f),new Vector2(.5f,-4.2f),new Vector2(4.5f,-3.8f),new Vector2(4.8f,1.0f)},1.55f);
-			Pave(paths,new[]{new Vector2(-5.7f,.5f),new Vector2(-2.5f,2.4f),new Vector2(.1f,3.8f)},1.3f);
-			paths.Save("Irregular limestone paving",parent,ArtRoot+"/Paving.asset",palette);
+			foreach(var road in YardRoads)Pave(paths,road,1.7f);
+			paths.Save("Connected farm paths",parent,ArtRoot+"/Paving.asset",palette);
 			var walls=new DagestanLandscapeMesh(palette.Length,93);
-			walls.Wall(new Vector3(-11,0,-9.6f),new Vector3(-2.3f,0,-9.6f),-.08f,1.00f,.62f,0);
-			walls.Wall(new Vector3(.1f,0,-9.6f),new Vector3(11,0,-9.6f),-.08f,1.00f,.62f,0);
-			walls.Wall(new Vector3(-11,0,-9.6f),new Vector3(-11,0,9.2f),-.08f,.96f,.62f,0);
-			walls.Wall(new Vector3(11,0,-9.6f),new Vector3(11,0,9.2f),-.08f,.96f,.62f,0);
-			foreach(float x in new[]{-10.7f,-7.8f,-4.9f,-2.3f,.1f,3.8f,7.3f,10.7f})
-				walls.Stone(new Vector3(x,.66f,-9.6f),new Vector3(.42f,1.40f,.48f),0,12,.06f);
-			for(int i=0;i<12;i++)
+			walls.Wall(new Vector3(-18,0,-15),new Vector3(-1.6f,0,-15),-.08f,.96f,.62f,0);
+			walls.Wall(new Vector3(1.6f,0,-15),new Vector3(18,0,-15),-.08f,.96f,.62f,0);
+			foreach(float x in new[]{-18f,18f})
+				walls.Wall(new Vector3(x,0,-15),new Vector3(x,0,14),-.08f,.96f,.62f,0);
+			for(int i=0;i<19;i++)
 			{
-				float x=-10.3f+i*1.86f;
-				walls.Stone(new Vector3(x,.52f,9.0f),new Vector3(.19f,1.1f,.19f),0,12,.025f);
-				if(i<11)for(int rail=0;rail<2;rail++)
-					walls.Stone(new Vector3(x+.93f,.30f+rail*.38f,9.0f),new Vector3(1.86f,.13f,.13f),0,13,.025f);
+				float x=-17.1f+i*1.9f;
+				walls.Stone(new Vector3(x,.52f,14),new Vector3(.20f,1.1f,.20f),0,12,.025f);
+				if(i<18)for(int rail=0;rail<2;rail++)
+					walls.Stone(new Vector3(x+.95f,.30f+rail*.38f,14),new Vector3(1.9f,.13f,.13f),0,13,.025f);
+			}
+			// Interior boundaries frame sectors without blocking camera movement.
+			foreach(float z in new[]{-7.5f,9f})
+			{
+				walls.Wall(new Vector3(-8.5f,0,z),new Vector3(-5.3f,0,z),-.04f,.46f,.40f,0);
+				walls.Wall(new Vector3(5.3f,0,z),new Vector3(8.5f,0,z),-.04f,.46f,.40f,0);
 			}
 			walls.Save("Courtyard low walls and timber boundary",parent,ArtRoot+"/CourtyardWalls.asset",palette);
 		}
@@ -518,11 +517,11 @@ namespace DagestanValley.EditorTools
 			int count = 0;
 			foreach (var item in new[]
 			{
-				new { key="Barrel", p=new Vector3(-2.7f,0,3.7f),h=0.85f,y=14f },
-				new { key="Crate", p=new Vector3(-7.3f,0,2.7f),h=0.65f,y=22f },
-				new { key="Pot", p=new Vector3(-3.9f,0,2.8f),h=0.55f,y=12f },
-				new { key="Basket", p=new Vector3(-2.8f,0,-0.5f),h=0.40f,y=46f },
-				new { key="Bench", p=new Vector3(6.7f,0,4.1f),h=0.8f,y=90f }
+				new { key="Barrel", p=new Vector3(-8.5f,0,5.7f),h=0.85f,y=14f },
+				new { key="Crate", p=new Vector3(-12.5f,0,2.9f),h=0.65f,y=22f },
+				new { key="Pot", p=new Vector3(-10.2f,0,2.7f),h=0.55f,y=12f },
+				new { key="Basket", p=new Vector3(-5.7f,0,-4.8f),h=0.40f,y=46f },
+				new { key="Bench", p=new Vector3(14.5f,0,5.8f),h=0.8f,y=90f }
 			})
 				if (Place(FindModel("Props",item.key),art,"Imported "+item.key,item.p,item.h,item.y) != null) count++;
 			report.Add("Imported decorative props: " + count + ".");
@@ -749,7 +748,7 @@ namespace DagestanValley.EditorTools
 		private static void ConfigureCamera(Camera camera)
 		{
 			camera.orthographic=true;
-			camera.orthographicSize=7.8f;
+			camera.orthographicSize=9.2f;
 			camera.transform.position=new Vector3(2.2f,16.7f,-19.8f);
 			camera.transform.LookAt(new Vector3(0,.8f,2.4f));
 			camera.farClipPlane=185;

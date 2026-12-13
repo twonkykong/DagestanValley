@@ -36,7 +36,30 @@ namespace DagestanValley.Core
 		public float WorkshopRemaining => IsReady ? data.workshopRemainingSeconds : 0;
 		public bool CanMatch => Quest == 5 && HasWell && Orders >= 2 && !data.match3Completed;
 		public bool CanReaction => Quest == 10 && Owned(PurchaseId.Bridge) && !data.reactionCompleted;
-		public string Notice { get; private set; } = "";
+		private string notice="";
+		public int NoticeRevision { get; private set; }
+		public string Notice
+		{
+			get=>notice;
+			private set{notice=value??"";NoticeRevision++;}
+		}
+		public bool CanAfford(PurchaseId id)
+		{
+			var item=ShopItem(id);
+			if(!IsReady||item==null||Economy.Coins<item.coinPrice)return false;
+			return item.materialCost==null||item.materialCost.All(x=>Economy.Count(x.item)>=x.amount);
+		}
+		public string PurchaseHint(PurchaseId id)
+		{
+			var item=ShopItem(id);
+			if(item==null)return "Недоступно";
+			if(id!=PurchaseId.PlotUpgrade&&Owned(id))return "Уже построено";
+			if(!PurchaseAvailable(id))return "Откроется после Q"+item.unlockQuest.ToString("00");
+			if(Economy.Coins<item.coinPrice)return "Не хватает "+(item.coinPrice-Economy.Coins)+" монет";
+			if(item.materialCost!=null)foreach(var x in item.materialCost)
+				if(Economy.Count(x.item)<x.amount)return "Нужно: "+ResourceNames[(int)x.item]+" ×"+(x.amount-Economy.Count(x.item));
+			return "Доступно";
+		}
 		public event Action ZoneChanged;
 		public event Action Completed;
 		public static readonly string[] ResourceNames = { "Пшеница", "Морковь", "Ягоды", "Яйца", "Шерсть", "Молоко", "Сыр", "Дерево" };
@@ -159,7 +182,7 @@ namespace DagestanValley.Core
 		{
 			if (pen == null || !pen.IsOwned) { Notice = "Сначала купите животное."; return; }
 			if (Quest < 3) { Notice = "Сначала соберите 4 пшеницы."; return; }
-			if (pen.State == ProductionState.Waiting) Notice = pen.Feed(Economy) ? "Кормление выполнено." : "Недостаточно корма.";
+			if (pen.State == ProductionState.Waiting) Notice = pen.Feed(Economy) ? "Кормление выполнено." : "Нужно: "+ResourceNames[(int)pen.Definition.feed.item]+" ×"+pen.Definition.feed.amount;
 			else if (pen.State == ProductionState.Ready) Notice = pen.Collect(Economy) ? "Продукция собрана." : "Сбор недоступен.";
 			else Notice = "Продукция ещё не готова.";
 		}

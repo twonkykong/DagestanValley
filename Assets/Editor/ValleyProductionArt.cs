@@ -12,29 +12,40 @@ namespace DagestanValley.EditorTools
 {
 	public static partial class MountainYardArt
 	{
+		private static readonly Vector2[][] YardRoads=
+		{
+			new[]{new Vector2(0,-15),new Vector2(0,-10),new Vector2(0,-7),new Vector2(0,-.8f),new Vector2(-1,5.3f)},
+			new[]{new Vector2(-14,-9),new Vector2(-8,-9),new Vector2(0,-7),new Vector2(8,-9),new Vector2(13,-9)},
+			new[]{new Vector2(-12,2.4f),new Vector2(-8,0),new Vector2(0,-.8f),new Vector2(8,.1f),new Vector2(11,2)},
+			new[]{new Vector2(-1,5.3f),new Vector2(-4,8),new Vector2(-7,10.4f)},
+			new[]{new Vector2(11,2),new Vector2(13,7),new Vector2(12,10)}
+		};
+
 		private static void ArrangeHeroYard(Transform world,CropPlot[] plots,AnimalPen pen)
 		{
-			// Existing interaction roots and IDs, placed to form a readable courtyard.
-			plots[0].transform.localPosition=new Vector3(-1.55f,0,-1.55f);
-			plots[1].transform.localPosition=new Vector3(1.65f,0,-1.55f);
-			plots[0].transform.localScale=new Vector3(1.17f,1,1.17f);
-			plots[1].transform.localScale=new Vector3(1.17f,1,1.17f);
-			pen.transform.localPosition=new Vector3(5.7f,0,2.1f);
+			plots[0].transform.localPosition=new Vector3(-3.6f,0,-4.2f);
+			plots[1].transform.localPosition=new Vector3(3.6f,0,-4.2f);
+			foreach(var plot in plots)plot.transform.localScale=new Vector3(1.28f,1,1.28f);
+			pen.transform.localPosition=new Vector3(11,0,3.8f);
 			var well=world.Find("Well - purchased");
-			if(well!=null)well.localPosition=new Vector3(.5f,0,4.0f);
+			if(well!=null)well.localPosition=new Vector3(-1,0,7);
 		}
 
 		private static bool YardGrassAllowed(float x,float z)
 		{
-			if(x<-3.7f&&z>0.3f&&z<6.9f)return false;
-			if(x>-3.0f&&x<3.1f&&z>-3.3f&&z<.05f)return false;
-			if(x>3.9f&&x<7.6f&&z>.1f&&z<6f)return false;
-			if(Mathf.Abs(x-.5f)<1.55f&&Mathf.Abs(z-4)<1.55f)return false;
-			if(Mathf.Abs(x+7.7f)<1.8f&&Mathf.Abs(z+5.6f)<1.5f)return false;
-			if(Mathf.Abs(x-7.5f)<2.1f&&Mathf.Abs(z+5.8f)<2.1f)return false;
-			if(z>-5.2f&&z<-3.1f&&x>-4.7f&&x<5.8f)return false;
-			float pathX=Mathf.Lerp(-1.2f,-5.7f,Mathf.InverseLerp(-10.7f,.5f,z));
-			return !(z<.5f&&Mathf.Abs(x-pathX)<1.18f);
+			if(Mathf.Abs(x+12.2f)<4.0f&&Mathf.Abs(z-5.9f)<3.6f)return false;
+			foreach(float px in new[]{-3.6f,3.6f})
+				if(Mathf.Abs(x-px)<2.05f&&Mathf.Abs(z+4.2f)<1.9f)return false;
+			if(Mathf.Abs(x-11)<2.4f&&z>1.5f&&z<7.5f)return false;
+			foreach(var p in new[]{new Vector2(-1,7),new Vector2(12,-10.5f),new Vector2(-12,-10.5f)})
+				if(Mathf.Abs(x-p.x)<2.65f&&Mathf.Abs(z-p.y)<2.8f)return false;
+			foreach(var path in YardRoads)for(int i=0;i<path.Length-1;i++)
+			{
+				var a=path[i];var d=path[i+1]-a;
+				var point=new Vector2(x,z);float u=Mathf.Clamp01(Vector2.Dot(point-a,d)/d.sqrMagnitude);
+				if((point-a-d*u).sqrMagnitude<1.15f*1.15f)return false;
+			}
+			return true;
 		}
 
 		private static void Pave(DagestanLandscapeMesh mesh,Vector2[] points,float width)
@@ -60,7 +71,7 @@ namespace DagestanValley.EditorTools
 		{
 			var mesh=new DagestanLandscapeMesh(palette.Length,701);
 			// Distinct fixed purchase sites; never pretend the player already owns buildings.
-			foreach(var p in new[]{new Vector3(.5f,0,4.0f),new Vector3(7.5f,0,-5.8f),new Vector3(-7.7f,0,-5.6f)})
+			foreach(var p in new[]{new Vector3(-1,0,7),new Vector3(12,0,-10.5f),new Vector3(-12,0,-10.5f)})
 			{
 				float w=p.z>0?1.45f:2.1f;
 				for(int i=0;i<9;i++)
@@ -76,20 +87,20 @@ namespace DagestanValley.EditorTools
 				}
 			}
 			// Order board with slanted roof, frame and paper slips.
-			var board=new Vector3(-3.6f,0,5.3f);
+			var board=new Vector3(-7,0,10.4f);
 			foreach(float x in new[]{-.68f,.68f})
 				mesh.Stone(board+new Vector3(x,.94f,0),new Vector3(.15f,1.88f,.16f),0,12,.025f);
 			for(int i=0;i<6;i++)mesh.Stone(board+new Vector3(0,.75f+i*.17f,0),new Vector3(1.46f,.16f,.12f),0,13,.025f);
 			mesh.Stone(board+new Vector3(0,1.80f,-.09f),new Vector3(1.74f,.17f,.43f),0,12,.025f);
 			for(int i=0;i<3;i++)mesh.Stone(board+new Vector3(-.43f+i*.43f,1.18f+i%2*.18f,-.077f),new Vector3(.33f,.39f,.014f),0,30,.01f);
 			// Hay, crates and stone-potted plants are small foreground storytelling details.
-			foreach(var p in new[]{new Vector3(8.45f,.23f,5.6f),new Vector3(8.5f,.23f,6.25f),new Vector3(8.5f,.65f,5.9f)})
+			foreach(var p in new[]{new Vector3(14.45f,.23f,5.6f),new Vector3(14.5f,.23f,6.25f),new Vector3(14.5f,.65f,5.9f)})
 			{
 				mesh.Stone(p,new Vector3(.92f,.46f,.58f),8,27,.10f);
 				foreach(float dx in new[]{-.26f,.26f})
 					mesh.Stone(p+new Vector3(dx,0,0),new Vector3(.035f,.47f,.59f),8,12,.01f);
 			}
-			foreach(var p in new[]{new Vector3(-8.6f,0,1.0f),new Vector3(-5.5f,0,1.2f),new Vector3(-7.5f,0,-8.5f),new Vector3(2.6f,0,7.5f)})
+			foreach(var p in new[]{new Vector3(-14.6f,0,2.4f),new Vector3(-10,0,2.4f),new Vector3(-16.5f,0,-13.6f),new Vector3(2.6f,0,11.5f)})
 			{
 				Pottery(mesh,p,.40f);
 				for(int k=0;k<6;k++)
@@ -103,8 +114,8 @@ namespace DagestanValley.EditorTools
 			}
 			for(int i=0;i<16;i++)
 			{
-				var p=new Vector3(mesh.Range(-10.7f,10.7f),.055f,mesh.Range(-9.1f,-8.1f));
-				if(Mathf.Abs(p.x+1.2f)<1.4f)continue;
+				var p=new Vector3(mesh.Range(-17.4f,17.4f),.055f,mesh.Range(-14.5f,-13.6f));
+				if(Mathf.Abs(p.x)<1.8f)continue;
 				for(int k=0;k<4;k++)
 				{
 					float a=k*Mathf.PI*.5f;
@@ -132,7 +143,7 @@ namespace DagestanValley.EditorTools
 			// A river traces the ravine, below the near and middle mountain shoulders.
 			for(int i=0;i<86;i++)
 			{
-				float z=20+i*.9f,z2=z+.9f;
+				float z=25+i*.9f,z2=z+.9f;
 				float x=ValleyChannel(z);
 				float x2=ValleyChannel(z2);
 				float w=1.05f+.3f*Mathf.Sin(z*.17f);
@@ -145,7 +156,7 @@ namespace DagestanValley.EditorTools
 			// Local ridges carry broken rocks and clusters of deciduous trees.
 			for(int i=0;i<46;i++)
 			{
-				float z=landscape.Range(13,36),x=landscape.Range(-25,25);
+				float z=landscape.Range(20,43),x=landscape.Range(-32,32);
 				float center=ValleyChannel(z);
 				if(Mathf.Abs(x-center)<4||Mathf.Abs(x+14)<6&&z>18&&z<28)continue;
 				float y=GroundSample("Yard",x,z);

@@ -66,7 +66,7 @@ namespace DagestanValley.EditorTools
 				new Vector3(-20.4f,0,25.9f),new Vector3(18.5f,0,25.0f),new Vector3(23.2f,0,28.2f)};
 			for(int i=0;i<sites.Length;i++)
 			{
-				Vector3 p=sites[i];float w=2.2f+(i%3)*.52f,d=1.95f+(i%2)*.5f,h=2.0f+(i%3)*.5f;
+				Vector3 p=sites[i];p.z+=7f;p.x*=1.17f;float w=2.2f+(i%3)*.52f,d=1.95f+(i%2)*.5f,h=2.0f+(i%3)*.5f;
 				float low=float.MaxValue,high=float.MinValue;
 				for(int j=0;j<=4;j++)for(int k=0;k<=4;k++)
 				{
@@ -121,7 +121,7 @@ namespace DagestanValley.EditorTools
 			for(int i=0;i<12;i++)Crown(vines,new Vector3(1.7f+vines.Range(-.15f,.15f),2.6f-i*.13f,-3.03f),new Vector3(.23f,.22f,.22f),4+i%4);
 			vines.Save("Grapevine over porch",house,ArtRoot+"/PorchVines.asset",palette);
 			HangCarpet(house,"Wall carpet",new Vector3(-1.9f,1.65f,-1.98f),.88f,1.42f);
-			HangCarpet(art,"Courtyard carpet",new Vector3(-6.4f,.55f,-9.98f),.95f,1.12f);
+			HangCarpet(art,"Courtyard carpet",new Vector3(-10.4f,.55f,-15.38f),.95f,1.12f);
 			Place(FindModel("Props","Jug","Vase","Pot"),house,"Clay jug",new Vector3(.95f,0,-2.10f),.52f,15);
 			Place(FindModel("Props","Pot","Vase"),house,"Second clay jug",new Vector3(1.48f,0,-2.07f),.43f,-20);
 			var flowers=new DagestanLandscapeMesh(palette.Length,665);

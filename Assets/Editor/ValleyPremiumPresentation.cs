@@ -118,15 +118,39 @@ namespace DagestanValley.EditorTools
 			CardText("Hint",upgrade,new Vector2(.5f,0),new Vector2(0,63),new Vector2(530,77),"Выберите нужную грядку в мире.\nСтоимость и покупка — в её карточке.",23);
 			upgrade.gameObject.SetActive(false);
 			var journal=CardGroup("Quest journal",panel);
-			var journalCurrent=CardText("Current objective",Card("Story objective",journal,new Vector2(0,211),new Vector2(950,93)),new Vector2(.5f,.5f),Vector2.zero,new Vector2(915,86),"",29);
-			var journalProgress=CardText("Story progress",Card("Chapter progress",journal,new Vector2(0,108),new Vector2(950,79)),new Vector2(.5f,.5f),Vector2.zero,new Vector2(915,70),"",25);
-			var journalOrders=CardText("Orders",Card("Additional progress",journal,new Vector2(0,19),new Vector2(950,79)),new Vector2(.5f,.5f),Vector2.zero,new Vector2(915,72),"",24);
+			var journalCurrent=CardText("Current objective",Card("Story objective",journal,new Vector2(252,180),new Vector2(485,143)),new Vector2(.5f,.5f),Vector2.zero,new Vector2(460,128),"",29);
+			var progressCard=Card("Chapter progress",journal,new Vector2(252,53),new Vector2(485,101));
+			var journalProgress=CardText("Story progress",progressCard,new Vector2(.5f,.5f),new Vector2(0,17),new Vector2(460,53),"",24);
+			var progressTrack=Rect("Track",progressCard,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(0,-24),new Vector2(424,14));
+			Plate(progressTrack,new Color32(166,142,104,255),false);
+			var progressFill=Rect("Fill",progressTrack,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
+			var journalFill=progressFill.gameObject.AddComponent<Image>();journalFill.sprite=ReferenceSprite("Primary");journalFill.type=Image.Type.Filled;journalFill.fillMethod=Image.FillMethod.Horizontal;journalFill.raycastTarget=false;
+			var journalOrders=CardText("Orders",Card("Additional progress",journal,new Vector2(252,-55),new Vector2(485,100)),new Vector2(.5f,.5f),Vector2.zero,new Vector2(460,91),"",24);
+			var journalRows=new Object[16];var journalChecks=new Object[16];
+			var history=Card("Campaign history",journal,new Vector2(-254,66),new Vector2(488,374));
+			var viewport=Rect("Viewport",history,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-18,-18));
+			var viewportImage=viewport.gameObject.AddComponent<Image>();viewportImage.color=new Color(1,1,1,.005f);
+			viewport.gameObject.AddComponent<RectMask2D>();
+			var content=Rect("Quest entries",viewport,new Vector2(0,1),new Vector2(1,1),Vector2.zero,new Vector2(0,16*53));
+			content.pivot=new Vector2(.5f,1);content.anchoredPosition=Vector2.zero;
+			var scroll=history.gameObject.AddComponent<ScrollRect>();scroll.content=content;scroll.viewport=viewport;scroll.horizontal=false;scroll.vertical=true;scroll.movementType=ScrollRect.MovementType.Clamped;scroll.scrollSensitivity=40;
+			for(int i=0;i<16;i++)
+			{
+				var row=Rect("Quest "+(i+1),content,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-26-i*53),new Vector2(-6,49));
+				Plate(row,new Color32(248,238,212,255),false);
+				var label=Label("Quest description",row,Vector2.zero,Vector2.one,new Vector2(14,0),new Vector2(-40,0),"",20,Ink);
+				label.alignment=TextAlignmentOptions.MidlineLeft;journalRows[i]=label;
+				var check=Illustration(row,"Completed","Check",new Vector2(0,.5f),new Vector2(18,0),new Vector2(29,29));check.enabled=false;journalChecks[i]=check;
+			}
+			scroll.verticalNormalizedPosition=1;
 			var map=CardGroup("Location cards",panel);
 			var mapStatus=new Object[3];var mapGo=new Object[3];string[] mapArt={"Well","Sheep","Plot"};
 			for(int i=0;i<3;i++)
 			{
 				var card=Card("Zone "+i,map,new Vector2((i-1)*330,22),new Vector2(306,376));
-				Illustration(card,"Zone artwork",mapArt[i],new Vector2(.5f,1),new Vector2(0,-115),new Vector2(202,202));
+				var zoneArt=Illustration(card,"Zone artwork",mapArt[i],new Vector2(.5f,1),new Vector2(0,-115),new Vector2(202,202));
+				var preview=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UI/ZonePreviews/"+i+".png");
+				if(preview!=null){zoneArt.sprite=preview;zoneArt.rectTransform.sizeDelta=new Vector2(278,180);}
 				CardText("Name",card,new Vector2(.5f,0),new Vector2(0,130),new Vector2(284,63),GameManager.ZoneNames[i],28);
 				mapStatus[i]=CardText("Status",card,new Vector2(.5f,0),new Vector2(0,80),new Vector2(278,42),"",21);
 				mapGo[i]=UiButton("Travel",card,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,29),new Vector2(260,50),"Перейти",out _);
@@ -148,10 +172,10 @@ namespace DagestanValley.EditorTools
 				orderStatus[i]=CardText("Status",card,new Vector2(.5f,0),new Vector2(0,107),new Vector2(450,42),"",23);
 				orderDeliver[i]=UiButton("Deliver",card,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,46),new Vector2(400,60),"Сдать заказ",out _);
 			}
-			var detail=Rect("Context detail",panel,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(-398,65),new Vector2(210,230));
-			var detailIcon=Illustration(detail,"Product artwork","Plot",new Vector2(.5f,1),new Vector2(0,-75),new Vector2(140,140));
-			var detailStatus=CardText("State",detail,new Vector2(.5f,0),new Vector2(0,53),new Vector2(215,39),"",20);
-			var track=Card("Progress",detail,new Vector2(0,-88),new Vector2(190,22));
+			var detail=Rect("Context detail",panel,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(-246,48),new Vector2(190,205));
+			var detailIcon=Illustration(detail,"Product artwork","Plot",new Vector2(.5f,1),new Vector2(0,-65),new Vector2(124,124));
+			var detailStatus=CardText("State",detail,new Vector2(.5f,0),new Vector2(0,51),new Vector2(190,39),"",20);
+			var track=Card("Progress",detail,new Vector2(0,-78),new Vector2(170,22));
 			var fill=Rect("Fill",track,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-6,-6));
 			var detailProgress=fill.gameObject.AddComponent<Image>();detailProgress.sprite=ReferenceSprite("Primary");detailProgress.type=Image.Type.Filled;detailProgress.fillMethod=Image.FillMethod.Horizontal;detailProgress.raycastTarget=false;
 			var settings=CardGroup("Settings controls",panel);
@@ -171,14 +195,14 @@ namespace DagestanValley.EditorTools
 			var back=UiButton("Back",settings,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(-170,38),new Vector2(300,62),"Назад",out _,new Color32(118,80,49,255));
 			SetRefs(v,new Dictionary<string,Object>{
 				{"stock",stock.gameObject},{"shop",shop.gameObject},{"map",map.gameObject},{"orders",orders.gameObject},{"settings",settings.gameObject},{"detail",detail.gameObject},
-				{"journal",journal.gameObject},{"shopUpgrade",upgrade.gameObject},{"journalCurrent",journalCurrent},{"journalProgress",journalProgress},{"journalOrders",journalOrders},
+				{"journal",journal.gameObject},{"shopUpgrade",upgrade.gameObject},{"journalCurrent",journalCurrent},{"journalProgress",journalProgress},{"journalOrders",journalOrders},{"journalFill",journalFill},
 				{"detailIcon",detailIcon},{"detailProgress",detailProgress},{"detailStatus",detailStatus},{"music",music},{"sound",sound},
 				{"musicValue",musicValue},{"soundValue",soundValue},{"qualityValue",qualityValue},{"resolutionValue",resolutionValue},{"windowValue",windowValue},
 				{"qualityNext",qualityNext},{"resolutionNext",resolutionNext},{"windowToggle",windowToggle},{"apply",apply},{"back",back}});
 			var so=new SerializedObject(v);
 			foreach(var pair in new Dictionary<string,Object[]>{
 				{"stockCounts",stockCounts},{"shopTitles",shopTitles},{"shopPrices",shopPrices},{"shopStatus",shopStatus},{"shopBuy",shopBuy},
-				{"shopCards",shopCards},{"shopTabs",shopTabs},
+				{"shopCards",shopCards},{"shopTabs",shopTabs},{"journalRows",journalRows},{"journalChecks",journalChecks},
 				{"mapStatus",mapStatus},{"mapGo",mapGo},{"orderTitles",orderTitles},{"orderRewards",orderRewards},{"orderStatus",orderStatus},
 				{"orderDeliver",orderDeliver},{"orderIcons",orderIcons},{"orderCounts",orderCounts},
 				{"resources",resources.Select(x=>(Object)ReferenceSprite(x)).ToArray()},{"animals",animals.Select(x=>(Object)ReferenceSprite(x)).ToArray()}})

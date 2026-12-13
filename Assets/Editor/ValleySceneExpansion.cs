@@ -37,26 +37,26 @@ namespace DagestanValley.EditorTools
 			DecorateLandscapeDetails(grove,"Grove",false);
 			DecorateLandscapeDetails(terraces,"Terraces",false);
 			var river=new DagestanLandscapeMesh(palette.Length,922);
-			river.Ground(-10,10,4,6.6f,0.6f,(x,z)=>-0.09f+0.012f*Mathf.Sin(x*0.9f),(x,y,z)=>16);
+			river.Ground(-17,17,4,6.6f,0.6f,(x,z)=>-0.09f+0.012f*Mathf.Sin(x*0.9f),(x,y,z)=>16);
 			river.Save("Mountain stream",terraces,ArtRoot+"/TerraceStream.asset",palette);
 			var allPlots=new List<CropPlot>(yardPlots);
 			foreach(var p in yardPlots) BuildCropStages(p);
 			for(int i=0;i<3;i++)
 			{
-				allPlots.Add(ClonePlot(yardPlots[0],grove,ZoneId.Grove,i,new Vector3(-4+i*3,0,-1.7f)));
-				allPlots.Add(ClonePlot(yardPlots[0],terraces,ZoneId.Terraces,i,new Vector3(-4+i*3,0,-1.7f)));
+				allPlots.Add(ClonePlot(yardPlots[0],grove,ZoneId.Grove,i,new Vector3(-7+i*7,0,-3.6f)));
+				allPlots.Add(ClonePlot(yardPlots[0],terraces,ZoneId.Terraces,i,new Vector3(-7+i*7,0,-3.6f)));
 			}
-			var cow=CloneAnimal(chicken,art,AnimalId.Cow,new Vector3(7.5f,0,-5.8f));
-			var sheep=CloneAnimal(chicken,grove,AnimalId.Sheep,new Vector3(4.5f,0,3.8f));
+			var cow=CloneAnimal(chicken,art,AnimalId.Cow,new Vector3(12,0,-10.5f));
+			var sheep=CloneAnimal(chicken,grove,AnimalId.Sheep,new Vector3(11,0,9.3f));
 			BuildDistinctAnimalShelter(cow,true);BuildDistinctAnimalShelter(sheep,false);
-			var workshop=BuildShed(art,"Workshop","Workshop",new Vector3(-7.7f,0,-5.6f),3.0f);
+			var workshop=BuildShed(art,"Workshop","Workshop",new Vector3(-12,0,-10.5f),3.0f);
 			var bridge=BuildShed(terraces,"Repaired crossing","Bridge",new Vector3(0,-0.05f,5.3f),1.0f);
 			var festival=new GameObject("Festival decorations").transform;festival.SetParent(terraces,false);
 			for(int i=0;i<3;i++)
 			{
 				string path=FindModel("Props","MarketStall","Stall","Table");
-				if(Place(path,festival,"Festival stall "+i,new Vector3(-4+i*4,0,2.3f),2.1f,0)==null)
-					BuildShed(festival,"Festival stand "+i,"Festival"+i,new Vector3(-4+i*4,0,2.3f),1.8f);
+				if(Place(path,festival,"Festival stall "+i,new Vector3(6+i*4,0,9.3f),2.1f,0)==null)
+					BuildShed(festival,"Festival stand "+i,"Festival"+i,new Vector3(6+i*4,0,9.3f),1.8f);
 			}
 			var manager=Object.FindObjectOfType<GameManager>();
 			var so=new SerializedObject(manager);
@@ -74,8 +74,9 @@ namespace DagestanValley.EditorTools
 			cameraSettings.FindProperty("offset").vector3Value=new Vector3(2.2f,16.7f,-19.8f);
 			cameraSettings.FindProperty("lookOffset").vector3Value=new Vector3(0,.8f,2.4f);
 			cameraSettings.FindProperty("minZoom").floatValue=6.9f;
-			cameraSettings.FindProperty("maxZoom").floatValue=9.6f;
+			cameraSettings.FindProperty("maxZoom").floatValue=13.8f;
 			cameraSettings.ApplyModifiedPropertiesWithoutUndo();
+			CaptureZoneThumbnails(camera,new[]{world.transform,grove,terraces});
 			BuildHud(manager,camera);
 			report.Add("Expanded scene: 3 zones, 8 plots, 3 animal pens, store buildings and scene-authored campaign HUD.");
 		}
@@ -117,10 +118,16 @@ namespace DagestanValley.EditorTools
 		{
 			ContinuousTerrain(root,key);
 			var walls=new DagestanLandscapeMesh(palette.Length,210);
-			walls.Wall(new Vector3(-9,0,-7),new Vector3(9,0,-7),-.8f,1.3f,.5f,0);
-			walls.Wall(new Vector3(-9,0,-7),new Vector3(-9,0,8),-.8f,1.3f,.5f,0);
-			walls.Wall(new Vector3(9,0,-7),new Vector3(9,0,8),-.8f,1.3f,.5f,0);
+			walls.Wall(new Vector3(-17,0,-13),new Vector3(17,0,-13),-.55f,1.02f,.5f,0);
+			walls.Wall(new Vector3(-17,0,-13),new Vector3(-17,0,13),-.55f,1.02f,.5f,0);
+			walls.Wall(new Vector3(17,0,-13),new Vector3(17,0,13),-.55f,1.02f,.5f,0);
 			walls.Save("Terrace retaining walls",root,ArtRoot+"/"+key+"Walls.asset",palette);
+			var paths=new DagestanLandscapeMesh(palette.Length,582);
+			Pave(paths,new[]{new Vector2(-14,-8),new Vector2(-7,-8),new Vector2(0,-8),new Vector2(7,-8),new Vector2(14,-8)},1.5f);
+			Pave(paths,new[]{new Vector2(0,-13),new Vector2(0,-8),new Vector2(0,3.5f)},1.5f);
+			if(key=="Grove")Pave(paths,new[]{new Vector2(0,3.5f),new Vector2(5,7),new Vector2(10,9)},1.4f);
+			paths.Save("Orchard walking paths",root,ArtRoot+"/"+key+"Paths.asset",palette);
+			DressZoneLandmarks(root,key);
 		}
 
 		private static void Branch(DagestanLandscapeMesh m,Vector3 a,Vector3 b,float ra,float rb,int mat)
@@ -143,34 +150,41 @@ namespace DagestanValley.EditorTools
 
 		private static void DecorateLandscapeDetails(Transform root,string key,bool yard)
 		{
-			var trees=new DagestanLandscapeMesh(palette.Length,736+key.Length);
+			var trunks=new DagestanLandscapeMesh(palette.Length,736+key.Length);
 			var grass=new DagestanLandscapeMesh(palette.Length,842+key.Length);
 			var treeSpots=yard?new[]{new Vector3(-10.2f,0,6.6f),new Vector3(-4.2f,0,8.0f),new Vector3(-.9f,0,8.0f),new Vector3(5.0f,0,8.0f),new Vector3(9.8f,0,6.6f),new Vector3(-10.1f,0,-7.5f),new Vector3(10.2f,0,-8.4f),new Vector3(10.5f,0,-1.6f)}:
 				new[]{new Vector3(-7,0,3.6f),new Vector3(-4,0,6.9f),new Vector3(0,0,7.1f),new Vector3(6.8f,0,7.5f),new Vector3(8,0,-3.7f),new Vector3(-7.2f,0,-3.2f),new Vector3(2.5f,0,3.7f)};
 			for(int k=0;k<treeSpots.Length;k++)
 			{
-				var p=treeSpots[k];p.y=GroundSample(key,p.x,p.z)-.04f;
+				var p=treeSpots[k];p.x*=1.60f;p.z*=1.48f;
+				if(yard&&k==1)p.x=-9.5f;
+				if(!yard&&key=="Grove"&&k==0)p.z=11.5f;
+				p.y=GroundSample(key,p.x,p.z)-.04f;
 				string source=FindModel("Nature",k%2==0?"Oak":"Birch","Tree");
 				if(!yard&&Place(source,root,"Scenic tree "+k,p,4.0f+k%3*.55f,k*38)!=null)continue;
+				var trees=new DagestanLandscapeMesh(palette.Length,736+key.Length+k*13);
 				float h=trees.Range(2.55f,3.4f);
 				Vector3 trunk=p+new Vector3(0,h,0);
-				Branch(trees,p,trunk,0.17f,0.05f,12);
+				Branch(trunks,p,trunk,0.17f,0.05f,12);
 				for(int i=0;i<9;i++)
 				{
 					float t=i*2*Mathf.PI/9+k;
 					var tip=trunk+new Vector3(Mathf.Cos(t)*1.12f,trees.Range(-.15f,.85f),Mathf.Sin(t)*1.12f);
-					Branch(trees,p+Vector3.up*h*0.56f,tip,0.075f,0.025f,12);
-					Crown(trees,tip,new Vector3(.69f,.57f,.66f),i%4==0?25:4+i%4);
-					for(int l=0;l<3;l++)Crown(trees,tip+new Vector3(trees.Range(-.42f,.42f),trees.Range(.1f,.45f),trees.Range(-.42f,.42f)),new Vector3(.38f,.29f,.36f),4+(i+l)%4);
+					Branch(trunks,p+Vector3.up*h*0.56f,tip,0.075f,0.025f,12);
+					Crown(trees,tip-trunk,new Vector3(.69f,.57f,.66f),i%4==0?25:4+i%4);
+					for(int l=0;l<3;l++)Crown(trees,tip-trunk+new Vector3(trees.Range(-.42f,.42f),trees.Range(.1f,.45f),trees.Range(-.42f,.42f)),new Vector3(.38f,.29f,.36f),4+(i+l)%4);
 				}
-				Crown(trees,trunk+Vector3.up*.92f,new Vector3(.92f,.65f,.88f),5);
+				Crown(trees,Vector3.up*.92f,new Vector3(.92f,.65f,.88f),5);
+				var canopy=trees.Save("Leaf canopy "+k,root,ArtRoot+"/"+key+"Canopy"+k+".asset",palette);
+				canopy.transform.localPosition=trunk;
+				var sway=canopy.AddComponent<ValleyFoliageMotion>();sway.phase=k*1.29f;sway.amplitude=.65f+k%3*.15f;
 			}
-			trees.Save("Authored leafy canopy fallback",root,ArtRoot+"/"+key+"Trees.asset",palette);
-			for(int i=0;i<4800;i++)
+			trunks.Save("Tree trunks and branches",root,ArtRoot+"/"+key+"Trunks.asset",palette);
+			for(int i=0;i<7600;i++)
 			{
-				float x=grass.Range(-11,11),z=grass.Range(-9.2f,9.0f);
+				float x=grass.Range(-17.7f,17.7f),z=grass.Range(-14.4f,13.8f);
 				if(yard&&!YardGrassAllowed(x,z))continue;
-				if(!yard&&Mathf.Abs(x)<6.8f&&z>-3.2f&&z<0)continue;
+				if(!yard&&(Mathf.Abs(z+8)<1.1f||Mathf.Abs(x)<1.2f&&z<3.5f||new[]{-7f,0f,7f}.Any(px=>Mathf.Abs(x-px)<2&&Mathf.Abs(z+3.6f)<2)))continue;
 				if(key=="Terraces"&&z>3.9f&&z<6.8f)continue;
 				float h=grass.Range(.09f,.23f),w=grass.Range(.022f,.055f);
 				for(int b=0;b<3;b++)
@@ -474,6 +488,7 @@ namespace DagestanValley.EditorTools
 			var so=new SerializedObject(hud);SetArray(so,"actions",actionButtons);SetArray(so,"actionLabels",labels);SetArray(so,"matchCells",matchCells);so.FindProperty("secondaryActionSprite").objectReferenceValue=rounded;
 			SetArray(so,"matchLabels",matchLabels);SetArray(so,"matchIcons",matchIcons);SetArray(so,"matchSprites",new Object[]{ReferenceSprite("Carrot"),ReferenceSprite("Berry"),ReferenceSprite("Wheat"),ReferenceSprite("Leaf")});
 			so.FindProperty("cards").objectReferenceValue=BuildCardViews(panel);so.ApplyModifiedPropertiesWithoutUndo();
+			BuildExperience(game,camera,hud,root,quest,questLabel,coinLabel,notice,stock,orders,tasks,shopButton,map,panel,match,reaction);
 			panel.parent.gameObject.SetActive(false);match.parent.gameObject.SetActive(false);reaction.parent.gameObject.SetActive(false);
 		}
 	}

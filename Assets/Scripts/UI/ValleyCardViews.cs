@@ -17,6 +17,10 @@ namespace DagestanValley.UI
 		[SerializeField] private Button[] shopTabs;
 		[SerializeField] private TMP_Text journalCurrent,journalProgress,journalOrders;
 		private int category;
+		[SerializeField] private TMP_Text[] journalRows;
+		[SerializeField] private Image[] journalChecks;
+		[SerializeField] private Image journalFill;
+		private static readonly string[] QuestTitles={"Посадить пшеницу","Собрать пшеницу","Собрать яйца","Первый сюжетный заказ","Колодец и три в ряд","Морковь в роще","Сбор дерева","Овца и шерсть","Пять заказов","Мост и точный сбор","Ягоды и коровник","Молоко и мастерская","Сыр и восемь заказов","Улучшение и заказы","Праздничное оформление","Финальная поставка"};
 		[SerializeField] private TMP_Text[] stockCounts,shopTitles,shopPrices,shopStatus,mapStatus,orderTitles,orderRewards,orderStatus,orderCounts;
 		[SerializeField] private Button[] shopBuy,mapGo,orderDeliver;
 		[SerializeField] private Image[] orderIcons;
@@ -59,8 +63,9 @@ namespace DagestanValley.UI
 		public void HideAll()=>Show("");
 		public void RefreshStock()
 		{
-			for(int i=0;i<stockCounts.Length;i++)stockCounts[i].text=game.Economy.Count((ItemId)i).ToString();
+			for(int i=0;i<stockCounts.Length;i++){int amount=game.Economy.Count((ItemId)i);stockCounts[i].text=amount.ToString();stockCounts[i].color=amount==0?new Color32(143,123,97,255):new Color32(72,103,42,255);}
 		}
+		public void SelectShopCategory(int tab){category=Mathf.Clamp(tab,0,2);}
 		public void RefreshShop()
 		{
 			LayoutShopCategory();
@@ -72,7 +77,9 @@ namespace DagestanValley.UI
 				bool owned=game.Owned(id),unlocked=game.PurchaseAvailable(id);
 				bool affordable=game.Economy.Coins>=def.coinPrice;
 				if(def.materialCost!=null)foreach(var cost in def.materialCost)affordable&=game.Economy.Count(cost.item)>=cost.amount;
-				shopStatus[i].text=owned?"Построено":!unlocked?"Откроется: Q"+def.unlockQuest.ToString("00"):!affordable?"Не хватает ресурсов":id==PurchaseId.Bridge?"Дополнительно: 5 дерева":"Готово к покупке";
+				shopStatus[i].text=owned?"Построено":game.PurchaseHint(id);
+				shopStatus[i].color=owned||unlocked&&affordable?new Color32(59,101,42,255):new Color32(145,85,54,255);
+				var label=shopBuy[i].GetComponentInChildren<TMP_Text>(true);if(label!=null)label.text=owned?"Куплено":!unlocked?"Закрыто":!affordable?"Не хватает":"Купить";
 				shopBuy[i].interactable=unlocked&&affordable&&!owned;
 			}
 		}
@@ -104,7 +111,15 @@ namespace DagestanValley.UI
 			journalCurrent.text=game.QuestText();
 			journalProgress.text="Сюжет: "+Mathf.Clamp(game.Quest-1,0,16)+" / 16 заданий";
 			journalOrders.text=game.Quest==16?GameManager.Describe(BalanceDefaults.FestivalOrder()):
-				"Заказы: "+game.Orders+" выполнено · сюжетные "+game.StoryOrders+" / 11";
+				"Заказы: "+game.Orders+" · сюжетные "+game.StoryOrders+"/11";
+			if(journalFill!=null)journalFill.fillAmount=Mathf.Clamp01((game.Quest-1)/16f);
+			if(journalRows!=null)for(int i=0;i<journalRows.Length;i++)
+			{
+				int id=i+1;bool done=id<game.Quest,current=id==game.Quest;
+				journalRows[i].text="Q"+id.ToString("00")+"  "+QuestTitles[i]+(done?"  • готово":current?"  • сейчас":"");
+				journalRows[i].color=done?new Color32(64,112,46,255):current?new Color32(140,90,35,255):new Color32(130,113,91,255);
+				if(journalChecks!=null&&i<journalChecks.Length)journalChecks[i].enabled=done;
+			}
 		}
 		public void RefreshMap()
 		{
@@ -113,6 +128,7 @@ namespace DagestanValley.UI
 				var z=(ZoneId)i;bool unlocked=game.IsUnlocked(z);
 				mapStatus[i].text=game.CurrentZone==z?"Вы здесь":unlocked?"Открыто":i==1?"Пройдите три в ряд":"Отремонтируйте мост";
 				mapGo[i].interactable=unlocked&&game.CurrentZone!=z;
+				var label=mapGo[i].GetComponentInChildren<TMP_Text>(true);if(label!=null)label.text=game.CurrentZone==z?"Вы здесь":unlocked?"Перейти":"Закрыто";
 			}
 		}
 		public void RefreshOrders()
@@ -140,7 +156,7 @@ namespace DagestanValley.UI
 			detailIcon.sprite=animals[(int)pen.Id];
 			float duration=Mathf.Max(1,pen.Definition.productionSeconds);
 			detailProgress.fillAmount=pen.State==ProductionState.Ready?1:pen.State==ProductionState.Producing?1-pen.Remaining/duration:0;
-			detailStatus.text=pen.State==ProductionState.Ready?"Готово":pen.State==ProductionState.Producing?Mathf.CeilToInt(pen.Remaining)+" с":"Ожидает корм";
+			detailStatus.text=!pen.IsOwned?"Не куплено":pen.State==ProductionState.Ready?"Готово":pen.State==ProductionState.Producing?Mathf.CeilToInt(pen.Remaining)+" с":"Ожидает корм";
 		}
 		public void RefreshPlot(CropPlot plot)
 		{

@@ -5,75 +5,102 @@ using UnityEngine.EventSystems;
 namespace DagestanValley.UI
 {
 	[RequireComponent(typeof(Camera))]
-	public sealed class ValleyCamera : MonoBehaviour
+	public sealed class ValleyCamera:MonoBehaviour
 	{
 		[SerializeField] private GameManager game;
 		[SerializeField] private Vector3 offset=new Vector3(2.2f,16.7f,-19.8f);
 		[SerializeField] private Vector3 lookOffset=new Vector3(0,.8f,2.4f);
-		[SerializeField] private float minZoom=6.9f,maxZoom=9.6f;
+		[SerializeField] private float minZoom=6.9f,maxZoom=13.8f;
 		private Camera cam;
-		private Vector3 pan;
-		private Vector3 target;
-		private bool dragging;
-		private Vector2 last;
-		private bool touchPan;
+		private ValleyHUD hud;
+		private Vector3 pan,velocity,target;
+		private float zoom,zoomVelocity;
+		private Vector2 last,start;
+		private int mouseButton=-1,touchId=-1;
+		private bool dragged,pinch;
+		public bool GestureActive=>dragged||pinch;
 
 		private void Start()
 		{
-			cam=GetComponent<Camera>();
+			cam=GetComponent<Camera>();hud=FindObjectOfType<ValleyHUD>();
 			game.ZoneChanged+=Recenter;
 			Recenter();
-			transform.position=target;
 		}
-		private void OnDestroy() { if(game!=null) game.ZoneChanged-=Recenter; }
+		private void OnDestroy(){if(game!=null)game.ZoneChanged-=Recenter;}
 		private void Recenter()
 		{
-			pan=Vector3.zero;
-			target=game.ZoneOrigin()+offset;
+			pan=Vector3.zero;velocity=Vector3.zero;zoomVelocity=0;zoom=9.2f;
 			transform.rotation=Quaternion.LookRotation(lookOffset-offset,Vector3.up);
-			if(cam!=null) cam.orthographicSize=7.8f;
+			target=game.ZoneOrigin()+offset;
+			transform.position=target;
+			if(cam!=null)cam.orthographicSize=zoom;
+			CancelGesture();
 		}
-		private bool OverUi(int id=-1) => EventSystem.current!=null &&
-			(id<0?EventSystem.current.IsPointerOverGameObject():EventSystem.current.IsPointerOverGameObject(id));
+		public void Center(){pan=Vector3.zero;zoom=9.2f;}
+		public void ZoomBy(float amount){zoom=Mathf.Clamp(zoom+amount,minZoom,maxZoom);}
+		public void Focus(Vector3 point)
+		{
+			pan=point-game.ZoneOrigin()-lookOffset;pan.y=0;
+			zoom=Mathf.Min(zoom,9.2f);ClampPan();
+		}
+		private bool OverUi(int id=-1)=>EventSystem.current!=null&&(id<0?EventSystem.current.IsPointerOverGameObject():EventSystem.current.IsPointerOverGameObject(id));
+		private void CancelGesture(){mouseButton=-1;touchId=-1;dragged=false;pinch=false;}
 		private void LateUpdate()
 		{
-			if(cam==null||!game.IsReady) return;
+			if(cam==null||game==null||!game.IsReady)return;
 			float dt=Time.unscaledDeltaTime;
-			if(Time.timeScale>0)
+			bool canMove=Time.timeScale>0&&(hud==null||hud.WorldInputAllowed);
+			if(canMove)
 			{
-				if(Input.touchCount==2)
+				if(Input.touchCount>=2)
 				{
 					var a=Input.GetTouch(0);var b=Input.GetTouch(1);
-					if(!OverUi(a.fingerId)&&!OverUi(b.fingerId))
+					if(!pinch){pinch=!OverUi(a.fingerId)&&!OverUi(b.fingerId)&&(touchId>=0||a.phase==TouchPhase.Began&&b.phase==TouchPhase.Began);touchId=-1;}
+					if(pinch)
 					{
-						float now=(a.position-b.position).magnitude;
-						float before=(a.position-a.deltaPosition-b.position+b.deltaPosition).magnitude;
-						cam.orthographicSize=Mathf.Clamp(cam.orthographicSize-(now-before)*0.018f,minZoom,maxZoom);
-						Pan((a.deltaPosition+b.deltaPosition)*0.5f);
+						float now=(a.position-b.position).magnitude,before=(a.position-a.deltaPosition-b.position+b.deltaPosition).magnitude;
+						ZoomBy(-(now-before)*zoom/Mathf.Max(1,Screen.height)*1.8f);
+						Pan((a.deltaPosition+b.deltaPosition)*.5f);
 					}
-					touchPan=false;
 				}
 				else if(Input.touchCount==1)
 				{
 					var t=Input.GetTouch(0);
-					if(t.phase==TouchPhase.Began) touchPan=!OverUi(t.fingerId);
-					if(t.phase==TouchPhase.Moved&&touchPan) Pan(t.deltaPosition);
+					if(t.phase==TouchPhase.Began){pinch=false;dragged=false;touchId=OverUi(t.fingerId)?-1:t.fingerId;start=last=t.position;}
+					if(touchId==t.fingerId&&t.phase==TouchPhase.Moved)
+					{
+						if(!dragged&&(t.position-start).sqrMagnitude>Threshold()*Threshold())dragged=true;
+						if(dragged)Pan(t.position-last);last=t.position;
+					}
+					if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled)touchId=-1;
 				}
 				else
 				{
-					if(!OverUi()) cam.orthographicSize=Mathf.Clamp(cam.orthographicSize-Input.mouseScrollDelta.y*0.8f,minZoom,maxZoom);
-					if(Input.GetMouseButtonDown(2)) { dragging=!OverUi();last=Input.mousePosition; }
-					if(Input.GetMouseButtonUp(2)) dragging=false;
-					if(dragging&&Input.GetMouseButton(2)) { Vector2 current=Input.mousePosition;Pan(current-last);last=current; }
-					float x=(Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0);
-					float z=(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0);
-					pan+=new Vector3(x,0,z)*dt*5f;
+					pinch=false;touchId=-1;
+					if(!OverUi())ZoomBy(-Input.mouseScrollDelta.y*.85f);
+					for(int b=0;b<3;b++)if(Input.GetMouseButtonDown(b)&&!OverUi()){mouseButton=b;start=last=Input.mousePosition;dragged=b!=0;}
+					if(mouseButton>=0&&Input.GetMouseButton(mouseButton))
+					{
+						Vector2 p=Input.mousePosition;
+						if(!dragged&&(p-start).sqrMagnitude>Threshold()*Threshold())dragged=true;
+						if(dragged)Pan(p-last);last=p;
+					}
+					if(mouseButton>=0&&Input.GetMouseButtonUp(mouseButton))mouseButton=-1;
+					if(mouseButton<0)dragged=false;
+					float x=(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0)-(Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
+					float z=(Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow)?1:0)-(Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow)?1:0);
+					var movement=new Vector3(x,0,z);pan+=Vector3.ClampMagnitude(movement,1)*dt*zoom*.88f;
+					if(Input.GetKeyDown(KeyCode.Home))Center();
 				}
 			}
-			pan.x=Mathf.Clamp(pan.x,-3.6f,3.6f);pan.z=Mathf.Clamp(pan.z,-2.8f,2.8f);
+			else CancelGesture();
+			ClampPan();
 			target=game.ZoneOrigin()+offset+pan;
-			transform.position=Vector3.Lerp(transform.position,target,1-Mathf.Exp(-dt*12f));
+			transform.position=Vector3.SmoothDamp(transform.position,target,ref velocity,.13f,100,dt);
+			cam.orthographicSize=Mathf.SmoothDamp(cam.orthographicSize,zoom,ref zoomVelocity,.16f,100,dt);
 		}
+		private static float Threshold()=>Mathf.Max(9,Screen.height*.012f);
+		private void ClampPan(){pan.x=Mathf.Clamp(pan.x,-13,13);pan.z=Mathf.Clamp(pan.z,-10,11);}
 		private void Pan(Vector2 delta)
 		{
 			float unit=cam.orthographicSize*2/Mathf.Max(1,Screen.height);

@@ -122,12 +122,12 @@ namespace DagestanValley.EditorTools
 			grass*=.94f+.09f*fine+.06f*detail;grass.a=1;
 			// The entire playable area is green, independent of elevation,
 			// material index, old mesh cache or adjacent zones.
-			if(z<13.0f)return grass;
+			if(z<17.0f)return grass;
 			float slope=Mathf.Max(Mathf.Abs(SurfaceHeight(x+.45f,z,key)-SurfaceHeight(x-.45f,z,key)),
 				Mathf.Abs(SurfaceHeight(x,z+.45f,key)-SurfaceHeight(x,z-.45f,key)));
 			float rock=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.55f,1.55f,slope));
 			Color limestone=Color.Lerp(new Color(.46f,.46f,.37f),new Color(.72f,.67f,.54f),Noise(x,z,.28f));
-			Color terrain=Color.Lerp(grass,limestone,rock*Mathf.SmoothStep(0,1,Mathf.InverseLerp(13,20,z)));
+			Color terrain=Color.Lerp(grass,limestone,rock*Mathf.SmoothStep(0,1,Mathf.InverseLerp(17,25,z)));
 			float distance=Mathf.SmoothStep(0,1,Mathf.InverseLerp(29,105,z));
 			Color blue=Color.Lerp(new Color(.28f,.42f,.59f),new Color(.54f,.64f,.74f),coarse);
 			terrain=Color.Lerp(terrain,blue,distance*.93f);
@@ -209,7 +209,7 @@ namespace DagestanValley.EditorTools
 				for(int i=0;i<grid.x.Length;i++)for(int j=0;j<grid.z.Length;j++)
 					if(float.IsNaN(grid.y[i,j])||float.IsInfinity(grid.y[i,j]))throw new InvalidOperationException("Non-finite terrain vertex.");
 			}
-			for(int x=-11;x<=11;x++)for(int z=-10;z<=10;z++)
+			for(int x=-18;x<=18;x++)for(int z=-15;z<=15;z++)
 				if(Mathf.Abs(GroundSample("Yard",x,z)+.055f)>.02f)throw new InvalidOperationException("Playable yard height changed.");
 			var surface=art.Find("Yard continuous painted ground");
 			if(surface==null||surface.GetComponent<MeshFilter>().sharedMesh.subMeshCount!=1)throw new InvalidOperationException("Yard surface missing or has multiple material slots.");
@@ -218,7 +218,7 @@ namespace DagestanValley.EditorTools
 			{
 				collider.sharedMesh=surface.GetComponent<MeshFilter>().sharedMesh;Physics.SyncTransforms();
 				int hits=0;
-				for(int x=-11;x<=11;x+=2)for(int z=-10;z<=10;z+=2)
+				for(int x=-18;x<=18;x+=2)for(int z=-14;z<=14;z+=2)
 				{
 					Vector3 p=surface.TransformPoint(new Vector3(x,20,z));
 					if(!collider.Raycast(new Ray(p,Vector3.down),out var hit,40))
@@ -231,13 +231,13 @@ namespace DagestanValley.EditorTools
 				for(int row=0;row<3;row++)for(int col=0;col<5;col++)
 				{
 					var ray=camera.ViewportPointToRay(new Vector3(.10f+col*.20f,.68f+row*.12f,0));
-					if(collider.Raycast(ray,out var hit,camera.farClipPlane)&&surface.InverseTransformPoint(hit.point).z>12)background++;
+					if(collider.Raycast(ray,out var hit,camera.farClipPlane)&&surface.InverseTransformPoint(hit.point).z>17)background++;
 				}
 				report.Add("Ground geometry: "+hits+" physical triangle raycast hits, 0 playable holes. Mountain viewport probes: "+background+"/15.");
 				if(background<4)Debug.LogWarning("Mountain coverage below target: "+background+"/15 probes. Review ArtPreviewV5.");
 			}
 			finally{Object.DestroyImmediate(collider);}
-			report.Add("Validated: three finite ground grids; 483 level playable yard samples; one ground material; foundations use exact triangle height.");
+			report.Add("Validated: three finite ground grids; 1147 level playable yard samples; one ground material; foundations use exact triangle height.");
 			report.Add("Camera: "+camera.orthographicSize+" ortho, "+camera.transform.eulerAngles+", far clip "+camera.farClipPlane+".");
 		}
 	}

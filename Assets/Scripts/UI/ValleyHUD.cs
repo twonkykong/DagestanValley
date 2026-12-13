@@ -41,6 +41,14 @@ namespace DagestanValley.UI
 		private Action[] handlers;
 		private string screen="";
 		private float nextRefresh;
+		private float noticeUntil;
+		private int lastNoticeRevision=-1;
+		private bool pointerMoved;
+		private int pointerId=-2;
+		[SerializeField] private ValleyExperience experience;
+		public string CurrentScreen=>screen;
+		public bool WorldInputAllowed=>screen=="";
+		public Transform SelectedObject=>plot!=null?plot.transform:animal!=null?animal.transform:null;
 		private bool pointerTracking;
 		private Vector2 start;
 		private MatchBoard board=new MatchBoard();
@@ -59,12 +67,12 @@ namespace DagestanValley.UI
 			for(int i=0;i<actions.Length;i++) { int k=i;actions[i].onClick.AddListener(()=>handlers[k]?.Invoke()); }
 			for(int i=0;i<matchCells.Length;i++) { int k=i;matchCells[i].onClick.AddListener(()=>SelectTile(k)); }
 			tasksButton.onClick.AddListener(()=>Show("tasks"));
-			shopButton.onClick.AddListener(()=>Show("shop"));
+			shopButton.onClick.AddListener(OpenShop);
 			mapButton.onClick.AddListener(()=>Show("map"));
 			ordersButton.onClick.AddListener(()=>Show("orders"));
 			stockButton.onClick.AddListener(()=>Show("stock"));
 			pauseButton.onClick.AddListener(()=>Show("pause"));
-			closeButton.onClick.AddListener(Close);
+			closeButton.onClick.AddListener(Back);
 			matchClose.onClick.AddListener(Close);matchRetry.onClick.AddListener(StartMatch);
 			reactionClose.onClick.AddListener(Close);reactionRetry.onClick.AddListener(StartReaction);
 			reactionStop.onClick.AddListener(StopReaction);
@@ -90,21 +98,23 @@ namespace DagestanValley.UI
 				safeArea.anchorMin=new Vector2(area.xMin/Screen.width,area.yMin/Screen.height);
 				safeArea.anchorMax=new Vector2(area.xMax/Screen.width,area.yMax/Screen.height);
 			}
-			if(Input.GetKeyDown(KeyCode.Escape)) { if(screen!="") Close();else Show("pause"); }
+			if(Input.GetKeyDown(KeyCode.Escape)) Back();
 			if(screen=="")
 			{
 				if(Input.touchCount==1)
 				{
 					var t=Input.GetTouch(0);
 					if(t.phase==TouchPhase.Began) Begin(t.position,t.fingerId);
-					if(t.phase==TouchPhase.Ended) End(t.position);
+					if(t.phase==TouchPhase.Moved) Track(t.position);
+					if(t.phase==TouchPhase.Ended&&pointerId==t.fingerId) End(t.position);
 					if(t.phase==TouchPhase.Canceled) pointerTracking=false;
 				}
-				else if(Input.touchCount>1) pointerTracking=false;
+				else if(Input.touchCount>1){pointerTracking=false;pointerMoved=true;}
 				else
 				{
 					if(Input.GetMouseButtonDown(0)) Begin(Input.mousePosition,-1);
-					if(Input.GetMouseButtonUp(0)) End(Input.mousePosition);
+					if(Input.GetMouseButton(0))Track(Input.mousePosition);
+					if(Input.GetMouseButtonUp(0)&&pointerId==-1) End(Input.mousePosition);
 				}
 			}
 			if(screen=="reaction"&&!reactionEnded)
@@ -118,19 +128,51 @@ namespace DagestanValley.UI
 		private void Begin(Vector2 p,int id)
 		{
 			pointerTracking=EventSystem.current==null||!(id<0?EventSystem.current.IsPointerOverGameObject():EventSystem.current.IsPointerOverGameObject(id));
-			start=p;
+			start=p;pointerMoved=false;pointerId=id;
 		}
 		private void End(Vector2 p)
 		{
 			if(!pointerTracking) return;pointerTracking=false;
-			if((p-start).sqrMagnitude>400) return;
+			if(pointerMoved||Moved(p)) return;
+			if(EventSystem.current!=null&&EventSystem.current.IsPointerOverGameObject(pointerId))return;
 			if(!Physics.Raycast(worldCamera.ScreenPointToRay(p),out RaycastHit hit,200)) return;
-			plot=hit.collider.GetComponentInParent<CropPlot>();animal=hit.collider.GetComponentInParent<AnimalPen>();
-			if(plot!=null) Show("plot");else if(animal!=null) Show("animal");
+			var hitPlot=hit.collider.GetComponentInParent<CropPlot>();var hitAnimal=hit.collider.GetComponentInParent<AnimalPen>();
+			if(hitPlot!=null)SelectPlot(hitPlot);else if(hitAnimal!=null)SelectAnimal(hitAnimal);else if(experience!=null)experience.TryWorldClick(hit.collider);
+		}
+		private bool Moved(Vector2 p)
+		{
+			float threshold=Mathf.Max(9,Screen.height*.012f);return (p-start).sqrMagnitude>threshold*threshold;
+		}
+		private void Track(Vector2 p){if(pointerTracking&&Moved(p))pointerMoved=true;}
+		public void SelectPlot(CropPlot value)
+		{
+			if(value==null||value.Zone!=game.CurrentZone||!game.IsUnlocked(value.Zone))return;
+			plot=value;animal=null;if(experience!=null)experience.FocusSelection(value.transform);Show("plot");
+		}
+		public void SelectAnimal(AnimalPen value)
+		{
+			if(value==null||game.CurrentZone!=(value.Id==AnimalId.Sheep?ZoneId.Grove:ZoneId.Yard))return;
+			plot=null;animal=value;if(experience!=null)experience.FocusSelection(value.transform);Show("animal");
+		}
+		public void OpenOrders()=>Show("orders");
+		public void OpenShop(){if(cards!=null)cards.SelectShopCategory(0);Show("shop");}
+		public void OpenAnimalShop(){if(cards!=null)cards.SelectShopCategory(1);Show("shop");}
+		public void OpenWorkshop()=>Show("workshop");
+		public void OpenTasks()=>Show("tasks");
+		public void OpenMap()=>Show("map");
+		public void Back()
+		{
+			if(screen=="settings")Show(settingsBack);
+			else if(screen=="credits"||screen=="confirm")Show("menu");
+			else if(screen=="menu")Close();
+			else if(screen!="")Close();
+			else Show("pause");
 		}
 		private void Show(string name)
 		{
-			screen=name;panel.SetActive(true);matchPanel.SetActive(false);reactionPanel.SetActive(false);
+			bool changed=screen!=name;screen=name;panel.SetActive(true);matchPanel.SetActive(false);reactionPanel.SetActive(false);
+			if(name!="plot"&&name!="animal")ClearSelection();
+			if(changed&&experience!=null)experience.PanelOpened(panel);
 			Time.timeScale=name=="pause"||name=="confirm"||name=="final"||name=="menu"||name=="settings"||name=="credits"?0:1;
 			if(name=="menu")game.Save();
 			if(cards!=null&&name=="settings")cards.BeginSettings();
@@ -139,23 +181,24 @@ namespace DagestanValley.UI
 		private void Close()
 		{
 			screen="";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(false);if(cards!=null)cards.HideAll();
-			Time.timeScale=1;pointerTracking=false;
+			Time.timeScale=1;pointerTracking=false;ClearSelection();
 		}
 		private void ActionAt(int i,string title,Action call,bool enabled=true)
 		{
 			if(i>=actions.Length) return;
 			actionUsed[i]=true;
 			actions[i].gameObject.SetActive(true);actionLabels[i].text=title;
-			handlers[i]=call;actions[i].interactable=enabled;
+			handlers[i]=()=>{if(experience!=null)experience.RememberInteraction(SelectedObject);call?.Invoke();Refresh();};actions[i].interactable=enabled;
 		}
 		private void Refresh()
 		{
 			if(!game.IsReady) return;
-			questLabel.text=game.QuestText();
+			if(experience==null)questLabel.text=game.QuestText();
 			coinLabel.text=game.Economy.Coins.ToString();
 			zoneLabel.text=GameManager.ZoneNames[(int)game.CurrentZone];
+			if(lastNoticeRevision!=game.NoticeRevision){lastNoticeRevision=game.NoticeRevision;noticeUntil=Time.unscaledTime+3.1f;}
 			noticeLabel.text=game.Notice;
-			if(noticeLabel.transform.parent!=null)noticeLabel.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(game.Notice));
+			if(noticeLabel.transform.parent!=null)noticeLabel.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(game.Notice)&&Time.unscaledTime<noticeUntil);
 			if(!panel.activeSelf||handlers==null) return;
 			Array.Clear(actionUsed,0,actionUsed.Length);
 			panelBody.gameObject.SetActive(true);
@@ -170,22 +213,36 @@ namespace DagestanValley.UI
 					panelTitle.text="Террасная грядка";
 					if(cards!=null)cards.RefreshPlot(plot);
 					panelBody.text=plot.State==PlotState.Growing?"До урожая: "+Mathf.CeilToInt(plot.Remaining)+" с":plot.State==PlotState.Ready?"Урожай созрел!":"Выберите культуру. Семена бесплатны.";
-					if(plot.State==PlotState.Empty) for(int i=0;i<3;i++){CropId c=(CropId)i;ActionAt(i,GameManager.ResourceNames[i],()=>game.Plant(plot,c),game.CropAvailable(c));}
+					if(plot.State==PlotState.Empty) for(int i=0;i<3;i++){CropId c=(CropId)i;ActionAt(i,GameManager.ResourceNames[i]+(game.CropAvailable(c)?"":" · закрыто"),()=>game.Plant(plot,c),game.CropAvailable(c));}
 					else if(plot.State==PlotState.Ready) ActionAt(0,"Собрать урожай",()=>game.ActOnPlot(plot));
-					ActionAt(3,"Улучшить · 250",()=>game.Buy(PurchaseId.PlotUpgrade,plot),game.PurchaseAvailable(PurchaseId.PlotUpgrade)&&!plot.IsUpgraded);
+					if(!plot.IsUpgraded)
+					{
+						var upgrade=game.ShopItem(PurchaseId.PlotUpgrade);
+						if(upgrade!=null)ActionAt(3,"Улучшить · "+upgrade.coinPrice,()=>game.Buy(PurchaseId.PlotUpgrade,plot),plot.State!=PlotState.Locked&&game.PurchaseAvailable(PurchaseId.PlotUpgrade)&&game.CanAfford(PurchaseId.PlotUpgrade));
+						if(upgrade!=null&&!game.CanAfford(PurchaseId.PlotUpgrade))panelBody.text+="\n"+game.PurchaseHint(PurchaseId.PlotUpgrade);
+					}
+					else panelBody.text+="\nУлучшено: +1 к урожаю.";
 					break;
 				case "animal":
 					if(animal==null){Close();return;}
 					panelTitle.text=animal.Definition.displayName;
 					if(cards!=null)cards.RefreshAnimal(animal);
 					panelBody.text=!animal.IsOwned?"Сначала купите животное.":animal.State==ProductionState.Producing?"Продукция через "+Mathf.CeilToInt(animal.Remaining)+" с":animal.State==ProductionState.Ready?"Продукция готова":"Корм: "+GameManager.ResourceNames[(int)animal.Definition.feed.item]+" ×"+animal.Definition.feed.amount;
-					ActionAt(0,animal.State==ProductionState.Ready?"Собрать":"Покормить",()=>game.ActOnAnimal(animal),animal.IsOwned&&animal.State!=ProductionState.Producing&&game.Quest>=3);
+					bool feed=game.Economy.Count(animal.Definition.feed.item)>=animal.Definition.feed.amount;
+					if(animal.State==ProductionState.Waiting&&animal.IsOwned)
+						panelBody.text+="\nВ наличии: "+game.Economy.Count(animal.Definition.feed.item)+(game.Quest<3?"\nСначала соберите пшеницу.":"");
+					ActionAt(0,animal.State==ProductionState.Ready?"Собрать продукцию":animal.State==ProductionState.Producing?"Подождите":"Покормить",()=>game.ActOnAnimal(animal),animal.IsOwned&&game.Quest>=3&&(animal.State==ProductionState.Ready||animal.State==ProductionState.Waiting&&feed));
+					break;
+				case "workshop":
+					panelTitle.text="Сырная мастерская";
+					panelBody.text=game.WorkshopState==ProductionState.Ready?"Сыр готов! Заберите продукцию.":game.WorkshopState==ProductionState.Producing?"До готовности: "+Mathf.CeilToInt(game.WorkshopRemaining)+" с":"Из 2 молока получится 1 сыр.\nМолоко в наличии: "+game.Economy.Count(ItemId.Milk);
+					ActionAt(0,game.WorkshopState==ProductionState.Ready?"Забрать сыр":game.WorkshopState==ProductionState.Producing?"Готовится":"Приготовить сыр",game.Workshop,game.Owned(PurchaseId.Workshop)&&(game.WorkshopState==ProductionState.Ready||game.WorkshopState==ProductionState.Waiting&&game.Economy.Count(ItemId.Milk)>=2));
 					break;
 				case "tasks":
 					panelTitle.text="Журнал заданий";panelBody.text=game.QuestText()+"\n\nЗаказы: "+game.Orders+" · сюжетные "+game.StoryOrders+"/11";
 					if(cards!=null&&cards.HasJournal){panelBody.gameObject.SetActive(false);cards.RefreshJournal();}
 					if(game.CanMatch) ActionAt(0,"Три в ряд",StartMatch);
-					if(game.CanReaction) ActionAt(0,"Точный сбор",StartReaction);
+					if(game.CanReaction) ActionAt(4,"Точный сбор",StartReaction);
 					if(game.CurrentZone==ZoneId.Grove) ActionAt(1,"Собрать полено · "+game.WoodAvailable,game.CollectWood,game.WoodAvailable>0);
 					if(game.Owned(PurchaseId.Workshop)) ActionAt(2,game.WorkshopState==ProductionState.Ready?"Забрать сыр":game.WorkshopState==ProductionState.Producing?"Сыр: "+Mathf.CeilToInt(game.WorkshopRemaining)+" с":"Приготовить сыр",game.Workshop,game.WorkshopState!=ProductionState.Producing);
 					if(game.Quest==16) {panelBody.text+="\n"+GameManager.Describe(BalanceDefaults.FestivalOrder());ActionAt(3,"Отправить на ярмарку",game.Finish);}
@@ -224,7 +281,7 @@ namespace DagestanValley.UI
 						for(int i=0;i<3;i++){ZoneId z=(ZoneId)i;ActionAt(i,GameManager.ZoneNames[i]+(game.IsUnlocked(z)?"":" · закрыто"),()=>{game.FocusZone(z);Close();},game.IsUnlocked(z));}
 					}
 					if(game.CanMatch) ActionAt(cards!=null?6:3,"Три в ряд",StartMatch);
-					if(game.CanReaction) ActionAt(cards!=null?6:3,"Точный сбор",StartReaction);
+					if(game.CanReaction) ActionAt(cards!=null?5:4,"Точный сбор",StartReaction);
 					break;
 				case "pause":
 					panelTitle.text="Пауза";panelBody.text="";
@@ -265,9 +322,19 @@ namespace DagestanValley.UI
 		{
 			var window=panel.transform.Find("Context window") as RectTransform;
 			if(window==null)return;
+			bool detail=screen=="plot"||screen=="animal";
 			bool pause=screen=="pause";
-			bool compact=pause||screen=="menu"||screen=="confirm"||screen=="credits"||screen=="final";
-			window.sizeDelta=compact?new Vector2(620,pause?365:screen=="menu"?650:490):new Vector2(1080,760);
+			bool compact=pause||screen=="menu"||screen=="confirm"||screen=="credits"||screen=="final"||screen=="workshop";
+			window.anchorMin=window.anchorMax=detail?new Vector2(1,.5f):new Vector2(.5f,.5f);
+			window.anchoredPosition=detail?new Vector2(-388,0):Vector2.zero;
+			window.sizeDelta=detail?new Vector2(730,540):compact?new Vector2(620,pause?365:screen=="menu"?650:490):new Vector2(1080,760);
+			var shade=panel.transform.Find("Backdrop");
+			if(shade!=null&&shade.TryGetComponent<Image>(out var background))background.color=detail?new Color(.11f,.075f,.04f,.16f):new Color(.11f,.075f,.04f,.48f);
+			if(detail)
+			{
+				panelBody.rectTransform.anchoredPosition=new Vector2(92,-178);
+				panelBody.rectTransform.sizeDelta=new Vector2(-220,174);
+			}
 			if(compact)
 			{
 				panelBody.gameObject.SetActive(!pause);
@@ -280,11 +347,17 @@ namespace DagestanValley.UI
 			{
 				if(!actionUsed[i])continue;
 				var r=(RectTransform)actions[i].transform;var image=actions[i].image;
-				bool secondary=compact&&i>0&&secondaryActionSprite!=null;
+				bool secondary=(compact&&i>0||detail&&i==3)&&secondaryActionSprite!=null;
 				image.sprite=secondary?secondaryActionSprite:primaryActionSprite;
 				image.color=secondary?new Color32(248,239,218,255):Color.white;
 				actionLabels[i].color=secondary?new Color32(81,57,38,255):new Color32(255,244,215,255);
-				if(compact)
+				if(detail)
+				{
+					r.anchoredPosition=new Vector2(i%2==0?-166:166,132-i/2*70);
+					r.sizeDelta=new Vector2(308,60);
+					if(count==1){r.anchoredPosition=new Vector2(0,80);r.sizeDelta=new Vector2(610,65);}
+				}
+				else if(compact)
 				{
 					r.anchoredPosition=new Vector2(0,(pause?52:42)+(count-1-row++)*69);
 					r.sizeDelta=new Vector2(pause?425:480,59);
@@ -293,7 +366,8 @@ namespace DagestanValley.UI
 				{
 					r.anchoredPosition=new Vector2(i%2==0?-220:220,300-i/2*72);
 					r.sizeDelta=new Vector2(420,62);
-					if(screen=="map"&&i==6)r.anchoredPosition=new Vector2(0,37);
+					if(screen=="map"&&(i==6||i==5))r.anchoredPosition=new Vector2(i==6?-220:220,37);
+					if(screen=="tasks"){r.anchoredPosition=new Vector2(row%2==0?-220:220,115-row/2*64);row++;r.sizeDelta=new Vector2(420,56);}
 				}
 			}
 		}
@@ -302,6 +376,7 @@ namespace DagestanValley.UI
 		{
 			if(!game.CanMatch){Close();return;}
 			screen="match";panel.SetActive(false);reactionPanel.SetActive(false);matchPanel.SetActive(true);
+			if(experience!=null)experience.PanelOpened(matchPanel);
 			Time.timeScale=0;board.Reset();chosen=-1;DrawMatch();
 		}
 		private void SelectTile(int index)
@@ -329,6 +404,7 @@ namespace DagestanValley.UI
 		{
 			if(!game.CanReaction){Close();return;}
 			screen="reaction";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(true);
+			if(experience!=null)experience.PanelOpened(reactionPanel);
 			Time.timeScale=0;attempts=hits=0;phase=0;reactionEnded=false;reactionRetry.gameObject.SetActive(false);reactionStop.interactable=true;
 			reactionTarget.anchorMin=new Vector2(0.39f,0);reactionTarget.anchorMax=new Vector2(0.61f,1);
 			reactionLabel.text="Точный сбор · 0/3 попаданий · 0/5 попыток";

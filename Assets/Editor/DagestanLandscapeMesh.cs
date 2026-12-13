@@ -151,8 +151,12 @@ namespace DagestanValley.EditorTools
 			var mesh = new Mesh { name = name, indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
 			mesh.SetVertices(vertices);
 			mesh.SetUVs(0, uv);
-			mesh.subMeshCount = triangles.Length;
-			for (int i = 0; i < triangles.Length; i++) mesh.SetTriangles(triangles[i], i);
+			var used=new System.Collections.Generic.List<int>();
+			for(int i=0;i<triangles.Length;i++)if(triangles[i].Count>0)used.Add(i);
+			bool compact=name.StartsWith("Leaf canopy",System.StringComparison.Ordinal)||name=="Tree trunks and branches";
+			if(!compact){used.Clear();for(int i=0;i<triangles.Length;i++)used.Add(i);}
+			mesh.subMeshCount=used.Count;
+			for(int i=0;i<used.Count;i++)mesh.SetTriangles(triangles[used[i]],i);
 			mesh.RecalculateNormals();
 			mesh.RecalculateBounds();
 			Mesh asset = AssetDatabase.LoadAssetAtPath<Mesh>(path);
@@ -165,15 +169,16 @@ namespace DagestanValley.EditorTools
 			{
 				asset.Clear();
 				asset.indexFormat=mesh.indexFormat;
-				asset.SetVertices(vertices);asset.SetUVs(0,uv);asset.subMeshCount=triangles.Length;
-				for(int i=0;i<triangles.Length;i++)asset.SetTriangles(triangles[i],i,false);
+				asset.SetVertices(vertices);asset.SetUVs(0,uv);asset.subMeshCount=used.Count;
+				for(int i=0;i<used.Count;i++)asset.SetTriangles(triangles[used[i]],i,false);
 				asset.RecalculateNormals();asset.RecalculateBounds();EditorUtility.SetDirty(asset);
 				UnityEngine.Object.DestroyImmediate(mesh);
 			}
 			var obj = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
 			obj.transform.SetParent(parent, false);
 			obj.GetComponent<MeshFilter>().sharedMesh = asset;
-			obj.GetComponent<MeshRenderer>().sharedMaterials = materials;
+			var selected=new Material[used.Count];for(int i=0;i<used.Count;i++)selected[i]=materials[used[i]];
+			obj.GetComponent<MeshRenderer>().sharedMaterials=selected;
 			return obj;
 		}
 	}

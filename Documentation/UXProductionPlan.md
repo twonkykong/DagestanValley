@@ -1,0 +1,13 @@
+# World and UX production pass
+Agreed plan from the chat: A wider map, B interaction feedback, C visual hierarchy, D context cards, E understandable states/tutorial, F liveliness. Preserve Q01–Q16, all save IDs, costs, two starting plots and eight total plots. The user explicitly requested a larger yard; the 36×29m inside wall footprint intentionally replaces the original approximate 25m yard. Other zones also spread out.
+
+Acceptance: move camera with left/middle/right drag, WASD/arrows, touch pan and pinch; scroll/zoom; no click after dragging or pinching. Quest focus, home, zoom and direct world shortcuts. Check state badges and selection outlines, crop/animal timers, shop availability, temporary notices, resource feedback, animations with paused time, and phone safe area. Rebuild once with existing art option 2; no new runtime UI construction. Unity test, exact art reference fidelity, complete 22-screen audit, model imports and mobile profile still outstanding.
+
+## Implementation trace
+- A: 36×29m yard; positions and road geometry changed without changing plot IDs or costs, spread secondary zones, real wood-store and orchard landmarks; pan limits ±13m/−10..11m, zoom 6.9–13.8.
+- B/E: scene-authored world markers for 8 plots, 3 pens and 10 landmark/site actions; ready/locked/growing states, timers, progress and footprint contours, hover and selected focus, contextual help based on actual quest and inventory, direct world shortcuts, repeatable temporary notices.
+- C/D: chapter HUD, quest focus, camera controls, status badges, compact docked plot/animal card, action icons, feed/upgrade cost gating, full scrollable Q01–Q16 journal, shop statuses and navigation, workshop context, backdrop click and Escape routing.
+- F: button and modal motion using unscaled time, resource/coin flights from selected object, success/error/tap WAVs authored in editor and respecting sound setting, transition fade, low-count pollen and canopy motion for authored trees. Imported models may not have canopy animation. No new game economy rules.
+- Deferred: full silhouette outline (footprint contour instead), exact per-screen reference recreation, additional music/audio atmosphere, elaborate tutorial sequence with tracked one-time steps, water shader/ambient smoke, actual full Unity playtest and mobile profile. No claims of final rendering or AAA quality.
+
+World site anchors also get visibility-gated click colliders; the map can use actual editor-rendered thumbnails with a fallback. Build checks 1147 flat playable samples and 285 physical raycasts on the expanded yard. The direct authoring procedure is still necessary because the latest generated scene and local imported assets have not been pushed to this remote repository.
