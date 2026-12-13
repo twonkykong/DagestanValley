@@ -27,6 +27,7 @@ namespace DagestanValley.UI
 		public Image icon, background, progress;
 		public TMP_Text label;
 		public LineRenderer outline;
+		public MeshRenderer[] silhouettes;
 		public Collider hitbox;
 		[NonSerialized] public bool visible;
 		[NonSerialized] public int priority;
@@ -64,6 +65,12 @@ namespace DagestanValley.UI
 		public Sprite[] resourceSprites;
 		public Sprite coinSprite,checkSprite,plotSprite;
 		public AudioSource audioSource;
+		public ParticleSystem actionBurst;
+		public CanvasGroup levelBanner;
+		public TMP_Text levelBannerText;
+		private int displayedLevel=-1;
+		private float levelAt=-100;
+		private MaterialPropertyBlock outlineProperties;
 		public AudioClip clickClip,successClip,errorClip;
 		public WorldMarker[] markers;
 		public RewardView[] rewards;
@@ -144,7 +151,7 @@ namespace DagestanValley.UI
 		private void Play(AudioClip clip,float volume)
 		{
 			if(clip==null||audioSource==null||!game.IsReady)return;
-			float gain=game.CurrentSettings!=null?game.CurrentSettings.sound:.8f;
+			float gain=ValleySoundscape.SoundPreview>=0?ValleySoundscape.SoundPreview:game.CurrentSettings!=null?game.CurrentSettings.sound:.8f;
 			if(gain>0)audioSource.PlayOneShot(clip,Mathf.Clamp01(gain*volume));
 		}
 
@@ -152,6 +159,12 @@ namespace DagestanValley.UI
 		{
 			if(game==null||!game.IsReady)return;
 			if(!initialized)ResetSnapshot();
+			if(displayedLevel!=game.FarmLevel)
+			{
+				if(displayedLevel>=0&&game.FarmLevel>displayedLevel){levelAt=Time.unscaledTime;if(levelBannerText!=null)levelBannerText.text="Хозяйство · уровень "+game.FarmLevel+"!";}
+				displayedLevel=game.FarmLevel;
+			}
+			if(levelBanner!=null){float age=Time.unscaledTime-levelAt;levelBanner.alpha=Mathf.Clamp01(age/.25f)*Mathf.Clamp01((3.5f-age)/.6f);levelBanner.transform.localScale=Vector3.one*(1+.06f*Pulse(age,.4f));}
 			float now=Time.unscaledTime;
 			if(now>=nextState){nextState=now+.10f;RefreshState();}
 			if(lastNotice!=game.NoticeRevision)
@@ -163,7 +176,11 @@ namespace DagestanValley.UI
 					Play(errorClip,.75f);noticeShake=now;
 					if(notice!=null)notice.GetComponent<Image>().color=new Color(.47f,.25f,.19f,.96f);
 				}
-				else if(notice!=null)notice.GetComponent<Image>().color=new Color(.20f,.30f,.15f,.94f);
+				else
+				{
+					if(notice!=null)notice.GetComponent<Image>().color=new Color(.20f,.30f,.15f,.94f);
+					if(n.Contains("посажены")||n.Contains("собран")||n.Contains("покупка выполнена")||n.Contains("кормление"))BurstAtInteraction();
+				}
 			}
 			if(noticeGroup!=null)
 			{
@@ -203,13 +220,18 @@ namespace DagestanValley.UI
 			UpdateRewards();
 		}
 
+		private void BurstAtInteraction()
+		{
+			if(actionBurst==null||Time.unscaledTime-lastInteractionAt>5)return;
+			actionBurst.transform.position=lastInteraction;actionBurst.Play();actionBurst.Emit(24);
+		}
 		private static float Pulse(float age,float length)=>age>=0&&age<length?Mathf.Sin(age/length*Mathf.PI):0;
 		private void RefreshState()
 		{
 			if(!game.IsReady)return;
 			int q=game.Quest;
 			questNumber.text=q>16?"ФИНАЛ":"Q"+q.ToString("00");
-			chapterLabel.text="История  "+Mathf.Clamp(q-1,0,16)+"/16";
+			chapterLabel.text="Ур. "+game.FarmLevel+" · "+Mathf.Clamp(q-1,0,16)+"/16";
 			chapterProgress.fillAmount=Mathf.Clamp01((q-1)/16f);
 			string full=game.QuestText();
 			questLabel.text=full.StartsWith("Q")&&full.Length>5?full.Substring(5):full;
@@ -237,7 +259,7 @@ namespace DagestanValley.UI
 						var production=m.pen.State;
 						bool feed=game.Economy.Count(m.pen.Definition.feed.item)>=m.pen.Definition.feed.amount&&q>=3;
 						m.caption=production==ProductionState.Ready?"Собрать":production==ProductionState.Producing?Seconds(m.pen.Remaining):feed?"Покормить":"Нужен корм";
-						m.progress.fillAmount=production==ProductionState.Ready?1:production==ProductionState.Producing?1-m.pen.Remaining/Mathf.Max(1,m.pen.Definition.productionSeconds):0;
+						m.progress.fillAmount=production==ProductionState.Ready?1:production==ProductionState.Producing?1-m.pen.Remaining/Mathf.Max(1,m.pen.Duration):0;
 						if(production==ProductionState.Ready){m.color=ready;m.priority=3;}
 						if(q==3&&m.pen.Id==AnimalId.Chicken||q==8&&m.pen.Id==AnimalId.Sheep||q==12&&m.pen.Id==AnimalId.Cow)m.priority=5;
 						if(q<3)m.visible=false;
@@ -400,6 +422,17 @@ namespace DagestanValley.UI
 			{
 				bool selected=hud.SelectedObject!=null&&m.anchor==hud.SelectedObject;
 				bool highlighted=m==hover||selected;
+				if(m.silhouettes!=null)
+				{
+					bool showOutline=highlighted&&m.zone==game.CurrentZone;
+					foreach(var outline in m.silhouettes)
+					{
+						if(outline==null)continue;
+						var original=outline.transform.parent!=null?outline.transform.parent.GetComponent<MeshRenderer>():null;
+						outline.enabled=showOutline&&original!=null&&original.enabled;
+						if(showOutline){if(outlineProperties==null)outlineProperties=new MaterialPropertyBlock();outlineProperties.SetColor("_OutlineColor",selected?gold:neutral);outline.SetPropertyBlock(outlineProperties);}
+					}
+				}
 				if(m.outline!=null)
 				{
 					bool show=m.zone==game.CurrentZone&&(highlighted||m.visible&&world&&(m.priority>=5||m.priority==3));
@@ -442,9 +475,9 @@ namespace DagestanValley.UI
 			for(int i=0;i<actionIcons.Length;i++)
 			{
 				var image=actionIcons[i];if(image==null)continue;
-				bool show=plot!=null&&hud.CurrentScreen=="plot"&&plot.State==PlotState.Empty&&i<3;
+				bool show=plot!=null&&hud.CurrentScreen=="plot"&&plot.State==PlotState.Empty&&i==0;
 				image.enabled=show;
-				if(show)image.sprite=resourceSprites[i];
+				if(show)image.sprite=resourceSprites[(int)plot.Zone];
 				var label=image.transform.parent.GetComponentInChildren<TMP_Text>(true);
 				if(label!=null){var r=label.rectTransform;r.offsetMin=new Vector2(show?52:0,r.offsetMin.y);r.offsetMax=new Vector2(0,r.offsetMax.y);}
 			}

@@ -73,7 +73,17 @@ namespace DagestanValley.Core
 				enabled = false;
 				return;
 			}
-			LoadFarm(saveService.Load() ?? new SaveData());
+			bool restart=DagestanValley.UI.ValleyMainMenu.ConsumeNewGame();
+			if(restart)saveService.ResetSave();
+			LoadFarm(restart?new SaveData():saveService.Load()??new SaveData());
+			if(PlayerPrefs.HasKey("Valley.Music")||PlayerPrefs.HasKey("Valley.Sound"))
+			{
+				if(data.settings==null)data.settings=new SettingsData();
+				data.settings.music=PlayerPrefs.GetFloat("Valley.Music",data.settings.music);
+				data.settings.sound=PlayerPrefs.GetFloat("Valley.Sound",data.settings.sound);
+			}
+			if(PlayerPrefs.HasKey("Valley.Quality"))QualitySettings.SetQualityLevel(Mathf.Clamp(PlayerPrefs.GetInt("Valley.Quality"),0,Mathf.Max(0,QualitySettings.names.Length-1)),true);
+			if(restart)Save();
 			foreach (var plot in plots)
 			{
 				if (plot == null) continue;
@@ -165,10 +175,11 @@ namespace DagestanValley.Core
 		}
 
 		public bool CropAvailable(CropId crop) => IsUnlocked((ZoneId)crop);
+		public bool CropAvailable(CropId crop,ZoneId zone)=>CropAvailable(crop)&&(int)crop==(int)zone;
 		public void Plant(CropPlot plot, CropId crop)
 		{
 			if (plot == null || !IsUnlocked(plot.Zone)) return;
-			Notice = plot.Plant(crop, CropAvailable(crop), HasWell) ? "Семена посажены." : "Посадка недоступна.";
+			Notice = plot.Plant(crop, CropAvailable(crop,plot.Zone), HasWell) ? "Семена посажены." : "Посадка недоступна.";
 		}
 		public void ActOnPlot(CropPlot plot)
 		{
@@ -181,7 +192,7 @@ namespace DagestanValley.Core
 		public void ActOnAnimal(AnimalPen pen)
 		{
 			if (pen == null || !pen.IsOwned) { Notice = "Сначала купите животное."; return; }
-			if (Quest < 3) { Notice = "Сначала соберите 4 пшеницы."; return; }
+			if (Quest < 3) { Notice = "Сначала соберите 6 пшеницы."; return; }
 			if (pen.State == ProductionState.Waiting) Notice = pen.Feed(Economy) ? "Кормление выполнено." : "Нужно: "+ResourceNames[(int)pen.Definition.feed.item]+" ×"+pen.Definition.feed.amount;
 			else if (pen.State == ProductionState.Ready) Notice = pen.Collect(Economy) ? "Продукция собрана." : "Сбор недоступен.";
 			else Notice = "Продукция ещё не готова.";
@@ -195,6 +206,65 @@ namespace DagestanValley.Core
 		}
 		private static ItemAmount I(ItemId id, int n) => new ItemAmount(id,n);
 		// Only the first reward is specified in GDD. Remaining values are initial playtest candidates.
+		public int FarmExperience=>!IsReady?0:data.collected.Sum()+Orders*12;
+		public int FarmLevel=>1+Mathf.FloorToInt(Mathf.Sqrt(FarmExperience/28f));
+		public int ContractCount=>!IsReady?0:Economy.DeliveredOrderSnapshot().Count(id=>id!=null&&id.StartsWith("valley-contract-"));
+		private static readonly StoryOrder[] Contracts=
+		{
+			new StoryOrder(4,110,I(ItemId.Wheat,8)),
+			new StoryOrder(4,120,I(ItemId.Egg,3)),
+			new StoryOrder(5,180,I(ItemId.Wheat,8),I(ItemId.Egg,3)),
+			new StoryOrder(6,140,I(ItemId.Carrot,9)),
+			new StoryOrder(7,180,I(ItemId.Wood,5),I(ItemId.Wheat,5)),
+			new StoryOrder(8,220,I(ItemId.Wool,3),I(ItemId.Carrot,6)),
+			new StoryOrder(8,190,I(ItemId.Egg,3),I(ItemId.Carrot,6)),
+			new StoryOrder(9,240,I(ItemId.Wood,5),I(ItemId.Wool,3)),
+			new StoryOrder(11,190,I(ItemId.Berry,9)),
+			new StoryOrder(11,250,I(ItemId.Berry,6),I(ItemId.Carrot,6)),
+			new StoryOrder(12,230,I(ItemId.Milk,4),I(ItemId.Wheat,6)),
+			new StoryOrder(12,260,I(ItemId.Wool,3),I(ItemId.Milk,3)),
+			new StoryOrder(13,320,I(ItemId.Cheese,2),I(ItemId.Berry,5)),
+			new StoryOrder(14,330,I(ItemId.Cheese,2),I(ItemId.Egg,4)),
+			new StoryOrder(15,370,I(ItemId.Wood,6),I(ItemId.Wool,4),I(ItemId.Berry,6)),
+			new StoryOrder(16,450,I(ItemId.Cheese,3),I(ItemId.Milk,4),I(ItemId.Carrot,8))
+		};
+		private static readonly string[] ContractNames={"Мука для пекаря","Завтрак аула","Угощение соседям","Корзина моркови","Дрова и зерно","Шерсть для ткачихи","Обед пастуха","Зимние запасы","Ягодное лукошко","Садовая корзина","Молоко пекарю","Тёплый дом","Сыр к чаю","Гостинцы","Подарки ярмарки","Большая корзина"};
+		public int[] OpenContracts()
+		{
+			if(!IsReady)return Array.Empty<int>();
+			var delivered=new HashSet<string>(Economy.DeliveredOrderSnapshot());
+			return Enumerable.Range(0,Contracts.Length).Where(i=>Quest>=Contracts[i].gate&&!delivered.Contains("valley-contract-"+i)).ToArray();
+		}
+		public string ContractText(int i)=>ContractNames[i]+": "+Describe(Contracts[i].cost)+" → "+Contracts[i].reward+" монет";
+		public bool CanContract(int i)=>i>=0&&i<Contracts.Length&&OpenContracts().Contains(i)&&Contracts[i].cost.All(x=>Economy.Count(x.item)>=x.amount);
+		public void DeliverContract(int i)
+		{
+			if(!CanContract(i)){Notice="Не хватает продуктов для поручения.";return;}
+			var c=Contracts[i];
+			if(Economy.TryDeliver("valley-contract-"+i,c.reward,c.cost))
+			{
+				Notice="Поручение выполнено. +"+c.reward+" монет.";
+				data.totalOrdersDelivered++;AdvanceQuest();Save();
+			}
+		}
+		private StoryOrder RepeatOrder()
+		{
+			var options=new List<StoryOrder>{new StoryOrder(4,60,I(ItemId.Wheat,4)),new StoryOrder(4,95,I(ItemId.Wheat,4),I(ItemId.Egg,1))};
+			if(IsUnlocked(ZoneId.Grove))options.Add(new StoryOrder(6,110,I(ItemId.Carrot,4),I(ItemId.Wheat,2)));
+			if(Owned(PurchaseId.Sheep))options.Add(new StoryOrder(8,140,I(ItemId.Wool,2),I(ItemId.Carrot,3)));
+			if(IsUnlocked(ZoneId.Terraces))options.Add(new StoryOrder(11,145,I(ItemId.Berry,4),I(ItemId.Carrot,3)));
+			if(Owned(PurchaseId.Cow))options.Add(new StoryOrder(12,150,I(ItemId.Milk,2),I(ItemId.Wheat,3)));
+			if(Owned(PurchaseId.Workshop))options.Add(new StoryOrder(13,220,I(ItemId.Cheese,1),I(ItemId.Berry,3)));
+			return options[Orders%options.Count];
+		}
+		public int PracticeReward(bool match)
+		{
+			if(!IsReady||!IsUnlocked(match?ZoneId.Grove:ZoneId.Terraces))return 0;
+			string id="practice-"+(match?"match":"reaction")+"-"+FarmLevel;
+			if(Economy.DeliveredOrderSnapshot().Contains(id))return 0;
+			if(!Economy.TryDeliver(id,40,Array.Empty<ItemAmount>()))return 0;
+			Save();return 40;
+		}
 		private static readonly StoryOrder[] Story =
 		{
 			new StoryOrder(4,230,I(ItemId.Wheat,4),I(ItemId.Egg,2)),
@@ -211,10 +281,10 @@ namespace DagestanValley.Core
 		};
 		public ItemAmount[] OrderRequirements(bool story)
 		{
-			if(!story)return new[]{I(ItemId.Wheat,4)};
+			if(!story)return RepeatOrder().cost;
 			return StoryOrders<Story.Length?Story[StoryOrders].cost:Array.Empty<ItemAmount>();
 		}
-		public int OrderReward(bool story)=>!story?60:StoryOrders<Story.Length?Story[StoryOrders].reward:0;
+		public int OrderReward(bool story)=>!story?RepeatOrder().reward:StoryOrders<Story.Length?Story[StoryOrders].reward:0;
 		public bool CanDeliver(bool story)
 		{
 			if(!IsReady||Quest<4||(story&&!StoryAvailable))return false;
@@ -227,9 +297,10 @@ namespace DagestanValley.Core
 			if(data.settings==null)data.settings=new SettingsData();
 			var s=data.settings;
 			s.music=Mathf.Clamp01(music);s.sound=Mathf.Clamp01(sfx);
+			PlayerPrefs.SetFloat("Valley.Music",s.music);PlayerPrefs.SetFloat("Valley.Sound",s.sound);PlayerPrefs.Save();
 			s.quality=Mathf.Clamp(quality,0,Mathf.Max(0,QualitySettings.names.Length-1));
 			s.fullscreen=fullscreen;s.resolutionIndex=resolutionIndex;
-			QualitySettings.SetQualityLevel(s.quality,true);
+			PlayerPrefs.SetInt("Valley.Quality",s.quality);PlayerPrefs.Save();QualitySettings.SetQualityLevel(s.quality,true);
 			#if UNITY_STANDALONE || UNITY_EDITOR
 			var resolutions=Screen.resolutions;
 			if(resolutions.Length>0&&resolutionIndex>=0&&resolutionIndex<resolutions.Length)
@@ -249,14 +320,14 @@ namespace DagestanValley.Core
 				var o = Story[StoryOrders];
 				return "Заказ " + (StoryOrders+1) + "/11: " + Describe(o.cost) + "  →  " + o.reward + " монет" + (StoryAvailable ? "" : " (закрыт)");
 			}
-			return "Повторяемый заказ: 4 пшеницы  →  60 монет";
+			return "Повторяемый заказ: "+Describe(RepeatOrder().cost)+" → "+RepeatOrder().reward+" монет";
 		}
 		public static string Describe(ItemAmount[] items) => string.Join(" · ", items.Select(x=>ResourceNames[(int)x.item]+" ×"+x.amount));
 		public void DeliverOrder() => Deliver(true);
 		public void Deliver(bool story)
 		{
 			if (!IsReady || Quest < 4 || (story && !StoryAvailable)) { Notice = "Заказ пока недоступен."; return; }
-			var o = story ? Story[StoryOrders] : new StoryOrder(4,60,I(ItemId.Wheat,4));
+			var o = story ? Story[StoryOrders] : RepeatOrder();
 			string id = story ? "story-" + (StoryOrders+1).ToString("00") : "repeat-" + Orders;
 			if (!Economy.TryDeliver(id,o.reward,o.cost)) { Notice="Не хватает продуктов."; return; }
 			data.totalOrdersDelivered++;
@@ -319,7 +390,7 @@ namespace DagestanValley.Core
 		{
 			if (!IsUnlocked(ZoneId.Grove) || CurrentZone!=ZoneId.Grove || WoodAvailable<=0)
 			{ Notice="Поленья пока недоступны."; return; }
-			if (data.availableWood==BalanceDefaults.WoodCapacity) data.woodRemainingSeconds=BalanceDefaults.WoodRespawnSeconds;
+			if (data.availableWood==BalanceDefaults.WoodCapacity) data.woodRemainingSeconds=Mathf.Max(105f,BalanceDefaults.WoodRespawnSeconds);
 			data.availableWood--;
 			Economy.AddItem(ItemId.Wood,1);
 			Notice="Полено собрано.";
@@ -332,7 +403,7 @@ namespace DagestanValley.Core
 			{
 				if(!Economy.TryConsumeItems(I(ItemId.Milk,2))) { Notice="Нужно 2 молока."; return; }
 				data.workshopState=ProductionState.Producing;
-				data.workshopRemainingSeconds=BalanceDefaults.WorkshopSeconds;
+				data.workshopRemainingSeconds=Mathf.Max(75f,BalanceDefaults.WorkshopSeconds);
 				Notice="Сыр готовится."; Save();
 			}
 			else if(data.workshopState==ProductionState.Ready)
@@ -345,12 +416,12 @@ namespace DagestanValley.Core
 		public void MatchWon()
 		{
 			if(!CanMatch) return;
-			data.match3Completed=true; Unlock(ZoneId.Grove); AdvanceQuest(); FocusZone(ZoneId.Grove);
+			data.match3Completed=true; Unlock(ZoneId.Grove); AdvanceQuest(); Save();
 		}
 		public void ReactionWon()
 		{
 			if(!CanReaction) return;
-			data.reactionCompleted=true; Unlock(ZoneId.Terraces); AdvanceQuest(); FocusZone(ZoneId.Terraces);
+			data.reactionCompleted=true; Unlock(ZoneId.Terraces); AdvanceQuest(); Save();
 		}
 		public void Finish()
 		{
@@ -389,19 +460,19 @@ namespace DagestanValley.Core
 				switch(Quest)
 				{
 					case 1: done=data.wheatPlanted>=2; break;
-					case 2: done=data.collected[0]>=4; break;
-					case 3: done=data.collected[3]>=2; break;
+					case 2: done=data.collected[0]>=6; break;
+					case 3: done=data.collected[3]>=4; break;
 					case 4: done=StoryOrders>=1; break;
 					case 5: done=HasWell && Orders>=2 && data.match3Completed; break;
-					case 6: done=data.groveCarrotsCollected>=6; break;
-					case 7: done=data.collected[7]>=5; break;
-					case 8: done=Owned(PurchaseId.Sheep) && data.collected[4]>=2; break;
-					case 9: done=Orders>=5; break;
+					case 6: done=data.groveCarrotsCollected>=12; break;
+					case 7: done=data.collected[7]>=8; break;
+					case 8: done=Owned(PurchaseId.Sheep) && data.collected[4]>=4; break;
+					case 9: done=Orders>=8; break;
 					case 10: done=Owned(PurchaseId.Bridge) && data.reactionCompleted; break;
-					case 11: done=data.terraceBerriesCollected>=6 && Owned(PurchaseId.Cow); break;
-					case 12: done=data.collected[5]>=3 && Owned(PurchaseId.Workshop); break;
-					case 13: done=data.collected[6]>=2 && Orders>=8; break;
-					case 14: done=Owned(PurchaseId.PlotUpgrade) && Orders>=11 && StoryOrders>=11; break;
+					case 11: done=data.terraceBerriesCollected>=12 && Owned(PurchaseId.Cow); break;
+					case 12: done=data.collected[5]>=6 && Owned(PurchaseId.Workshop); break;
+					case 13: done=data.collected[6]>=4 && Orders>=12; break;
+					case 14: done=Owned(PurchaseId.PlotUpgrade) && Orders>=16 && StoryOrders>=11; break;
 					case 15: done=Owned(PurchaseId.Festival); break;
 					default: return;
 				}
@@ -416,19 +487,19 @@ namespace DagestanValley.Core
 			switch(Quest)
 			{
 				case 1:return prefix+"Посадите пшеницу в двух грядках · "+data.wheatPlanted+"/2";
-				case 2:return prefix+"Соберите пшеницу · "+Mathf.Min(4,data.collected[0])+"/4";
-				case 3:return prefix+"Соберите яйца · "+Mathf.Min(2,data.collected[3])+"/2";
+				case 2:return prefix+"Соберите пшеницу · "+Mathf.Min(6,data.collected[0])+"/6";
+				case 3:return prefix+"Соберите яйца · "+Mathf.Min(4,data.collected[3])+"/4";
 				case 4:return prefix+"Сдайте первый сюжетный заказ";
 				case 5:return prefix+(CanMatch?"Пройдите испытание «Три в ряд»":"Колодец и второй заказ");
-				case 6:return prefix+"Соберите морковь в роще · "+Mathf.Min(6,data.groveCarrotsCollected)+"/6";
-				case 7:return prefix+"Соберите дерево · "+Mathf.Min(5,data.collected[7])+"/5";
-				case 8:return prefix+"Купите овцу и соберите шерсть · "+Mathf.Min(2,data.collected[4])+"/2";
-				case 9:return prefix+"Выполните 5 заказов · "+Orders+"/5";
+				case 6:return prefix+"Соберите морковь в роще · "+Mathf.Min(12,data.groveCarrotsCollected)+"/12";
+				case 7:return prefix+"Соберите дерево · "+Mathf.Min(8,data.collected[7])+"/8";
+				case 8:return prefix+"Купите овцу и соберите шерсть · "+Mathf.Min(4,data.collected[4])+"/4";
+				case 9:return prefix+"Выполните 8 заказов · "+Orders+"/8";
 				case 10:return prefix+(CanReaction?"Пройдите «Точный сбор»":"Оплатите ремонт моста");
-				case 11:return prefix+"6 ягод на террасах и коровник";
-				case 12:return prefix+"3 молока и мастерская";
-				case 13:return prefix+"2 сыра и 8 заказов";
-				case 14:return prefix+"Улучшите грядку; заказы "+StoryOrders+"/11";
+				case 11:return prefix+"Ягоды "+Mathf.Min(12,data.terraceBerriesCollected)+"/12 и коровник";
+				case 12:return prefix+"Молоко "+Mathf.Min(6,data.collected[5])+"/6 и мастерская";
+				case 13:return prefix+"Сыр "+Mathf.Min(4,data.collected[6])+"/4; заказы "+Orders+"/12";
+				case 14:return prefix+"Улучшите грядку; сюжет "+StoryOrders+"/11, все "+Orders+"/16";
 				case 15:return prefix+"Купите праздничное оформление";
 				case 16:return prefix+"Подготовьте финальную поставку";
 				default:return "Праздник урожая · свободная игра";

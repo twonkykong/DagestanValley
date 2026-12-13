@@ -16,6 +16,7 @@ namespace DagestanValley.Animals
 		public AnimalDefinition Definition => definition;
 		public bool IsOwned { get; private set; }
 		public ProductionState State => progress == null ? ProductionState.Waiting : progress.state;
+		public float Duration=>definition==null?1:Mathf.Max(definition.productionSeconds,Id==AnimalId.Chicken?45f:Id==AnimalId.Sheep?85f:105f);
 		public float Remaining => progress == null ? 0f : progress.remainingSeconds;
 		public event Action<ItemId, int> Collected;
 		public event Action Fed;
@@ -38,7 +39,7 @@ namespace DagestanValley.Animals
 			if (!IsOwned || progress == null || State != ProductionState.Waiting ||
 				economy == null || !economy.TryConsumeItems(definition.feed)) return false;
 			progress.state = ProductionState.Producing;
-			progress.remainingSeconds = definition.productionSeconds;
+			progress.remainingSeconds = Duration;
 			RefreshVisual();
 			Fed?.Invoke();
 			return true;

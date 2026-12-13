@@ -118,7 +118,7 @@ namespace DagestanValley.EditorTools
 		private static Color32 GroundColor(string key,float x,float z)
 		{
 			float coarse=Noise(x,z,.13f),fine=Noise(x,z,1.8f,4),detail=Noise(x,z,4.8f,7);
-			Color grass=Color.Lerp(new Color(.35f,.53f,.20f),new Color(.64f,.70f,.33f),coarse);
+			Color grass=key=="Grove"?Color.Lerp(new Color(.23f,.43f,.23f),new Color(.52f,.66f,.32f),coarse):key=="Terraces"?Color.Lerp(new Color(.42f,.57f,.23f),new Color(.72f,.73f,.39f),coarse):Color.Lerp(new Color(.35f,.53f,.20f),new Color(.64f,.70f,.33f),coarse);
 			grass*=.94f+.09f*fine+.06f*detail;grass.a=1;
 			// The entire playable area is green, independent of elevation,
 			// material index, old mesh cache or adjacent zones.
@@ -154,10 +154,11 @@ namespace DagestanValley.EditorTools
 		private static TMP_FontAsset EnsureValleyFont(TMP_FontAsset current)
 		{
 			const string chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789 ×·–—%:!?«»/.,+";
-			const string path="Assets/Settings/ValleyCyrillic.asset";
+			var preferred=TryRoundedFont();
+			string path=preferred!=null?"Assets/Settings/ValleyNunito.asset":"Assets/Settings/ValleyCyrillic.asset";
 			var existing=AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
 			if(existing!=null)return existing;
-			Font source=current!=null?current.sourceFontFile:null;
+			Font source=preferred!=null?preferred:current!=null?current.sourceFontFile:null;
 			if(source==null||!source.HasCharacter('ё')||!source.HasCharacter('Я'))
 				source=AssetDatabase.FindAssets("t:Font").Select(g=>AssetDatabase.LoadAssetAtPath<Font>(AssetDatabase.GUIDToAssetPath(g)))
 					.FirstOrDefault(x=>x!=null&&x.HasCharacter('ё')&&x.HasCharacter('Я')&&x.HasCharacter('A'));
@@ -167,7 +168,7 @@ namespace DagestanValley.EditorTools
 			}
 			var asset=TMP_FontAsset.CreateFontAsset(source,90,9,GlyphRenderMode.SDFAA,1024,1024,AtlasPopulationMode.Dynamic,true);
 			if(asset==null){Debug.LogWarning("TMP font creation failed; retained previous font.");return current;}
-			asset.name="Valley Cyrillic";
+			asset.name=preferred!=null?"Valley Nunito":"Valley Cyrillic";
 			AssetDatabase.CreateAsset(asset,path);
 			if(asset.material!=null&&!AssetDatabase.Contains(asset.material))AssetDatabase.AddObjectToAsset(asset.material,asset);
 			foreach(var texture in asset.atlasTextures)

@@ -54,7 +54,9 @@ namespace DagestanValley.UI
 		private MatchBoard board=new MatchBoard();
 		private int chosen=-1,attempts,hits;
 		private float phase;
-		private bool reactionEnded;
+		private bool reactionEnded,miniBusy,miniResult,miniWon,practice;private float reactionHold;
+		[SerializeField] private ValleyMiniResult resultView;
+		[SerializeField] private ValleySoundscape soundscape;
 		private static readonly string[] TileNames={"Морковь","Ягода","Зерно","Лист"};
 		private static readonly Color32[] TileColors={new Color32(220,146,69,255),new Color32(169,86,103,255),new Color32(222,191,106,255),new Color32(112,151,87,255)};
 
@@ -64,6 +66,7 @@ namespace DagestanValley.UI
 			if(actions.Length>0)primaryActionSprite=actions[0].image.sprite;
 			actionUsed=new bool[actions.Length];
 			if(cards!=null)cards.Bind(game,()=>Close(),()=>Show(settingsBack));
+			if(resultView!=null)resultView.BindExit(Close);
 			for(int i=0;i<actions.Length;i++) { int k=i;actions[i].onClick.AddListener(()=>handlers[k]?.Invoke()); }
 			for(int i=0;i<matchCells.Length;i++) { int k=i;matchCells[i].onClick.AddListener(()=>SelectTile(k)); }
 			tasksButton.onClick.AddListener(()=>Show("tasks"));
@@ -73,13 +76,13 @@ namespace DagestanValley.UI
 			stockButton.onClick.AddListener(()=>Show("stock"));
 			pauseButton.onClick.AddListener(()=>Show("pause"));
 			closeButton.onClick.AddListener(Back);
-			matchClose.onClick.AddListener(Close);matchRetry.onClick.AddListener(StartMatch);
-			reactionClose.onClick.AddListener(Close);reactionRetry.onClick.AddListener(StartReaction);
+			matchClose.onClick.AddListener(Close);matchRetry.onClick.AddListener(()=>{if(!miniBusy)StartMatch();});
+			reactionClose.onClick.AddListener(Close);reactionRetry.onClick.AddListener(()=>{if(!miniBusy)StartReaction();});
 			reactionStop.onClick.AddListener(StopReaction);
 			game.Completed+=OnCompleted;
 			game.ZoneChanged+=ClearSelection;
 			Close();
-			if(cards!=null)Show("menu");
+			if(cards!=null&&!ValleyMainMenu.MenuInBuild)Show("menu");
 			Refresh();
 		}
 		private void OnDestroy()
@@ -87,6 +90,7 @@ namespace DagestanValley.UI
 			Time.timeScale=1;
 			if(game!=null) { game.Completed-=OnCompleted;game.ZoneChanged-=ClearSelection; }
 		}
+		private void ReturnToMenu(){game.Save();Time.timeScale=1;if(ValleyMainMenu.MenuInBuild)UnityEngine.SceneManagement.SceneManager.LoadScene("MainMenu");else Show("menu");}
 		private void ClearSelection() { plot=null;animal=null; }
 		private void OnCompleted()=>Show("final");
 		private void Update()
@@ -117,9 +121,9 @@ namespace DagestanValley.UI
 					if(Input.GetMouseButtonUp(0)&&pointerId==-1) End(Input.mousePosition);
 				}
 			}
-			if(screen=="reaction"&&!reactionEnded)
+			if(screen=="reaction"&&!reactionEnded&&!miniBusy&&Time.unscaledTime>=reactionHold)
 			{
-				phase+=Time.unscaledDeltaTime*0.8f;
+				phase+=Time.unscaledDeltaTime*(.78f+attempts*.12f+(practice?.14f:0));
 				float x=Mathf.PingPong(phase,1);
 				reactionMarker.anchorMin=new Vector2(x,0);reactionMarker.anchorMax=new Vector2(x,1);
 			}
@@ -162,7 +166,8 @@ namespace DagestanValley.UI
 		public void OpenMap()=>Show("map");
 		public void Back()
 		{
-			if(screen=="settings")Show(settingsBack);
+			if(screen=="contracts")Show("tasks");
+			else if(screen=="settings")Show(settingsBack);
 			else if(screen=="credits"||screen=="confirm")Show("menu");
 			else if(screen=="menu")Close();
 			else if(screen!="")Close();
@@ -180,6 +185,9 @@ namespace DagestanValley.UI
 		}
 		private void Close()
 		{
+			if(miniBusy)return;
+			if(miniResult&&miniWon&&!practice){ContinueMini();return;}
+			miniResult=false;if(resultView!=null)resultView.Hide();
 			screen="";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(false);if(cards!=null)cards.HideAll();
 			Time.timeScale=1;pointerTracking=false;ClearSelection();
 		}
@@ -213,7 +221,12 @@ namespace DagestanValley.UI
 					panelTitle.text="Террасная грядка";
 					if(cards!=null)cards.RefreshPlot(plot);
 					panelBody.text=plot.State==PlotState.Growing?"До урожая: "+Mathf.CeilToInt(plot.Remaining)+" с":plot.State==PlotState.Ready?"Урожай созрел!":"Выберите культуру. Семена бесплатны.";
-					if(plot.State==PlotState.Empty) for(int i=0;i<3;i++){CropId c=(CropId)i;ActionAt(i,GameManager.ResourceNames[i]+(game.CropAvailable(c)?"":" · закрыто"),()=>game.Plant(plot,c),game.CropAvailable(c));}
+					if(plot.State==PlotState.Empty)
+					{
+						CropId c=(CropId)plot.Zone;
+						ActionAt(0,"Посадить: "+GameManager.ResourceNames[(int)c],()=>game.Plant(plot,c),game.CropAvailable(c,plot.Zone));
+						panelBody.text="Здесь растёт "+GameManager.ResourceNames[(int)c].ToLowerInvariant()+". Семена бесплатны.";
+					}
 					else if(plot.State==PlotState.Ready) ActionAt(0,"Собрать урожай",()=>game.ActOnPlot(plot));
 					if(!plot.IsUpgraded)
 					{
@@ -241,12 +254,20 @@ namespace DagestanValley.UI
 				case "tasks":
 					panelTitle.text="Журнал заданий";panelBody.text=game.QuestText()+"\n\nЗаказы: "+game.Orders+" · сюжетные "+game.StoryOrders+"/11";
 					if(cards!=null&&cards.HasJournal){panelBody.gameObject.SetActive(false);cards.RefreshJournal();}
-					if(game.CanMatch) ActionAt(0,"Три в ряд",StartMatch);
-					if(game.CanReaction) ActionAt(4,"Точный сбор",StartReaction);
+					if(game.CanMatch||game.IsUnlocked(ZoneId.Grove)) ActionAt(0,"Три в ряд",StartMatch);
+					if(game.CanReaction||game.IsUnlocked(ZoneId.Terraces)) ActionAt(4,"Точный сбор",StartReaction);
 					if(game.CurrentZone==ZoneId.Grove) ActionAt(1,"Собрать полено · "+game.WoodAvailable,game.CollectWood,game.WoodAvailable>0);
 					if(game.Owned(PurchaseId.Workshop)) ActionAt(2,game.WorkshopState==ProductionState.Ready?"Забрать сыр":game.WorkshopState==ProductionState.Producing?"Сыр: "+Mathf.CeilToInt(game.WorkshopRemaining)+" с":"Приготовить сыр",game.Workshop,game.WorkshopState!=ProductionState.Producing);
+					if(game.Quest>=4)ActionAt(5,"Поручения · "+game.ContractCount+"/16",()=>Show("contracts"));
 					if(game.Quest==16) {panelBody.text+="\n"+GameManager.Describe(BalanceDefaults.FestivalOrder());ActionAt(3,"Отправить на ярмарку",game.Finish);}
 					break;
+				case "contracts":
+					panelTitle.text="Поручения жителей";
+					var available=game.OpenContracts();
+					panelBody.text="Выполнено "+game.ContractCount+"/16. Дополнительные заказы дают монеты и учитываются в общем прогрессе.";
+					if(available.Length==0)panelBody.text+="\nНовые поручения открываются по сюжету.";
+					for(int i=0;i<Mathf.Min(4,available.Length);i++){int id=available[i];ActionAt(i,game.ContractText(id),()=>game.DeliverContract(id),game.CanContract(id));}
+					ActionAt(6,"В журнал",()=>Show("tasks"));break;
 				case "orders":
 					panelTitle.text="Доска заказов";
 					if(cards!=null){panelBody.gameObject.SetActive(false);cards.RefreshOrders();break;}
@@ -280,14 +301,14 @@ namespace DagestanValley.UI
 						panelBody.text="Три места одного горного хозяйства.";
 						for(int i=0;i<3;i++){ZoneId z=(ZoneId)i;ActionAt(i,GameManager.ZoneNames[i]+(game.IsUnlocked(z)?"":" · закрыто"),()=>{game.FocusZone(z);Close();},game.IsUnlocked(z));}
 					}
-					if(game.CanMatch) ActionAt(cards!=null?6:3,"Три в ряд",StartMatch);
-					if(game.CanReaction) ActionAt(cards!=null?5:4,"Точный сбор",StartReaction);
+					if(game.CanMatch||game.IsUnlocked(ZoneId.Grove)) ActionAt(cards!=null?6:3,"Три в ряд",StartMatch);
+					if(game.CanReaction||game.IsUnlocked(ZoneId.Terraces)) ActionAt(cards!=null?5:4,"Точный сбор",StartReaction);
 					break;
 				case "pause":
 					panelTitle.text="Пауза";panelBody.text="";
 					ActionAt(0,"Продолжить",Close);
 					ActionAt(1,"Настройки",()=>{settingsBack="pause";Show("settings");});
-					ActionAt(2,"В меню",()=>Show("menu"));
+					ActionAt(2,"В меню",ReturnToMenu);
 					break;
 				case "menu":
 					panelTitle.text="Дагестанская долина";panelBody.text="История горного хозяйства";
@@ -312,7 +333,7 @@ namespace DagestanValley.UI
 					ActionAt(0,"Отмена",()=>Show("menu"));ActionAt(1,"Начать новую игру",()=>{game.NewGame();Close();});break;
 				case "final":
 					panelTitle.text="Праздник урожая";panelBody.text="Двор восстановлен. Спасибо за труд! Теперь можно продолжать свободную игру.";
-					ActionAt(0,"Свободная игра",Close);ActionAt(1,"В меню",()=>Show("menu"));break;
+					ActionAt(0,"Свободная игра",Close);ActionAt(1,"В меню",ReturnToMenu);break;
 			}
 			for(int i=0;i<actions.Length;i++)
 				if(!actionUsed[i]){actions[i].gameObject.SetActive(false);handlers[i]=null;}
@@ -367,55 +388,127 @@ namespace DagestanValley.UI
 					r.anchoredPosition=new Vector2(i%2==0?-220:220,300-i/2*72);
 					r.sizeDelta=new Vector2(420,62);
 					if(screen=="map"&&(i==6||i==5))r.anchoredPosition=new Vector2(i==6?-220:220,37);
-					if(screen=="tasks"){r.anchoredPosition=new Vector2(row%2==0?-220:220,115-row/2*64);row++;r.sizeDelta=new Vector2(420,56);}
+					if(screen=="contracts"){r.anchoredPosition=new Vector2(0,320-row*65);row++;r.sizeDelta=new Vector2(955,59);}
+					if(screen=="tasks"){r.anchoredPosition=new Vector2((row%3-1)*327,160-row/3*70);row++;r.sizeDelta=new Vector2(308,60);}
 				}
 			}
 		}
 
 		private void StartMatch()
 		{
-			if(!game.CanMatch){Close();return;}
+			if(!game.CanMatch&&!game.IsUnlocked(ZoneId.Grove)){Close();return;}
+			practice=!game.CanMatch;miniResult=miniWon=miniBusy=false;if(resultView!=null)resultView.Hide();
 			screen="match";panel.SetActive(false);reactionPanel.SetActive(false);matchPanel.SetActive(true);
 			if(experience!=null)experience.PanelOpened(matchPanel);
 			Time.timeScale=0;board.Reset();chosen=-1;DrawMatch();
 		}
 		private void SelectTile(int index)
 		{
-			if(board.Won||board.Lost)return;
-			if(chosen<0){chosen=index;DrawMatch();return;}
+			if(miniBusy||miniResult||board.Won||board.Lost)return;
+			if(chosen<0){chosen=index;DrawMatch();soundscape?.Cue("Select");return;}
 			if(chosen==index){chosen=-1;DrawMatch();return;}
-			board.Swap(chosen,index);chosen=-1;DrawMatch();
-			if(board.Won){game.MatchWon();Close();}
+			if(Mathf.Abs(chosen%5-index%5)+Mathf.Abs(chosen/5-index/5)!=1){chosen=index;DrawMatch();return;}
+			StartCoroutine(AnimateSwap(chosen,index));
+		}
+		private System.Collections.IEnumerator AnimateSwap(int a,int b)
+		{
+			miniBusy=true;chosen=-1;
+			for(int i=0;i<matchCells.Length;i++)matchCells[i].interactable=false;
+			var r1=matchIcons[a].rectTransform;var r2=matchIcons[b].rectTransform;
+			Vector2 p1=r1.anchoredPosition,p2=r2.anchoredPosition;
+			Vector2 delta=((RectTransform)matchCells[b].transform).anchoredPosition-((RectTransform)matchCells[a].transform).anchoredPosition;
+			int[] before=new int[25];for(int i=0;i<25;i++)before[i]=board[i];
+			int oldMoves=board.Moves,oldCarrots=board.Carrots;soundscape?.Cue("Swap");
+			for(float t=0;t<1;t+=Time.unscaledDeltaTime/.17f)
+			{
+				float u=t*t*(3-2*t);r1.anchoredPosition=p1+delta*u;r2.anchoredPosition=p2-delta*u;yield return null;
+			}
+			board.Swap(a,b);bool success=board.Moves!=oldMoves||board.Carrots!=oldCarrots;
+			r1.anchoredPosition=p1;r2.anchoredPosition=p2;DrawMatch();
+			if(success)
+			{
+				soundscape?.Cue(board.Carrots-oldCarrots>=3?"Combo":"Match");
+				for(float t=0;t<1;t+=Time.unscaledDeltaTime/.30f)
+				{
+					for(int i=0;i<25;i++)if(before[i]!=board[i])
+					{
+						var rect=matchIcons[i].rectTransform;rect.anchoredPosition=Vector2.up*(1-t)*58;
+						rect.localScale=Vector3.one*(.68f+.32f*t+.14f*Mathf.Sin(t*Mathf.PI));matchIcons[i].color=new Color(1,1,1,t);
+					}
+					yield return null;
+				}
+			}
+			else
+			{
+				soundscape?.Cue("Miss");miniLabel.text="Соедините три одинаковые фишки";
+				yield return new WaitForSecondsRealtime(.32f);
+			}
+			for(int i=0;i<25;i++){matchIcons[i].rectTransform.anchoredPosition=Vector2.zero;matchIcons[i].rectTransform.localScale=Vector3.one;matchIcons[i].color=Color.white;matchCells[i].interactable=true;}
+			miniBusy=false;DrawMatch();
+			if(board.Won||board.Lost)ShowMiniResult(true,board.Won);
 		}
 		private void DrawMatch()
 		{
-			miniLabel.text="Три в ряд · морковь "+board.Carrots+"/8 · ходы "+board.Moves+(board.Lost?" · попробуйте снова":"");
-			matchRetry.gameObject.SetActive(board.Lost);
+			miniLabel.text="Три в ряд · морковь "+board.Carrots+"/8 · ходы "+board.Moves;
+			matchRetry.gameObject.SetActive(board.Lost&&!miniResult);
 			for(int i=0;i<matchCells.Length;i++)
 			{
-				int t=board[i];
-				bool illustrated=matchIcons!=null&&matchIcons.Length==25&&matchSprites!=null&&matchSprites.Length==4&&matchSprites[t]!=null;
+				int t=board[i];bool illustrated=matchIcons!=null&&matchIcons.Length==25&&matchSprites!=null&&matchSprites.Length==4&&matchSprites[t]!=null;
 				matchLabels[i].text=illustrated?"":TileNames[t];
-				if(illustrated){matchIcons[i].sprite=matchSprites[t];matchIcons[i].enabled=true;}
+				if(illustrated){matchIcons[i].sprite=matchSprites[t];matchIcons[i].enabled=true;matchIcons[i].rectTransform.localScale=Vector3.one*(i==chosen?1.12f:1f);}
 				matchCells[i].image.color=i==chosen?new Color32(230,198,112,255):illustrated?Color.white:TileColors[t];
 			}
 		}
 		private void StartReaction()
 		{
-			if(!game.CanReaction){Close();return;}
+			if(!game.CanReaction&&!game.IsUnlocked(ZoneId.Terraces)){Close();return;}
+			practice=!game.CanReaction;miniResult=miniWon=miniBusy=false;if(resultView!=null)resultView.Hide();
 			screen="reaction";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(true);
 			if(experience!=null)experience.PanelOpened(reactionPanel);
-			Time.timeScale=0;attempts=hits=0;phase=0;reactionEnded=false;reactionRetry.gameObject.SetActive(false);reactionStop.interactable=true;
-			reactionTarget.anchorMin=new Vector2(0.39f,0);reactionTarget.anchorMax=new Vector2(0.61f,1);
+			Time.timeScale=0;attempts=hits=0;phase=0;reactionEnded=false;reactionHold=0;reactionRetry.gameObject.SetActive(false);reactionStop.interactable=true;
+			reactionTarget.anchorMin=new Vector2(.39f,0);reactionTarget.anchorMax=new Vector2(.61f,1);
 			reactionLabel.text="Точный сбор · 0/3 попаданий · 0/5 попыток";
 		}
 		private void StopReaction()
 		{
-			if(reactionEnded)return;
-			float x=Mathf.PingPong(phase,1);if(x>=0.39f&&x<=0.61f)hits++;attempts++;
-			reactionLabel.text="Точный сбор · "+hits+"/3 попаданий · "+attempts+"/5 попыток";
-			if(hits>=3){reactionEnded=true;game.ReactionWon();Close();return;}
-			if(attempts>=5){reactionEnded=true;reactionStop.interactable=false;reactionRetry.gameObject.SetActive(true);}
+			if(reactionEnded||miniBusy||Time.unscaledTime<reactionHold)return;
+			float x=Mathf.PingPong(phase,1);bool hit=x>=.39f&&x<=.61f;bool perfect=Mathf.Abs(x-.5f)<=.045f;
+			if(hit)hits++;attempts++;reactionHold=Time.unscaledTime+.55f;
+			reactionLabel.text=(perfect?"Идеально!":hit?"Отлично!":"Промах")+" · "+hits+"/3 · "+attempts+"/5";
+			soundscape?.Cue(perfect?"Perfect":hit?"Hit":"Miss");
+			StartCoroutine(ReactionFeedback(hit));
+		}
+		private System.Collections.IEnumerator ReactionFeedback(bool hit)
+		{
+			miniBusy=true;reactionStop.interactable=false;
+			var image=reactionMarker.GetComponent<Image>();Color original=image!=null?image.color:Color.white;
+			if(image!=null)image.color=hit?new Color(.97f,.80f,.27f):new Color(.88f,.34f,.23f);
+			for(float t=0;t<1;t+=Time.unscaledDeltaTime/.42f){reactionMarker.localScale=Vector3.one*(1+.35f*Mathf.Sin(t*Mathf.PI));yield return null;}
+			reactionMarker.localScale=Vector3.one;if(image!=null)image.color=original;
+			miniBusy=false;
+			if(hits>=3||attempts>=5){reactionEnded=true;ShowMiniResult(false,hits>=3);}
+			else{reactionStop.interactable=true;reactionLabel.text="Точный сбор · "+hits+"/3 попаданий · "+attempts+"/5 попыток";}
+		}
+		private void ShowMiniResult(bool match,bool won)
+		{
+			miniResult=true;miniWon=won;int reward=0;
+			if(won)
+			{
+				if(practice)reward=game.PracticeReward(match);
+				else if(match)game.MatchWon();else game.ReactionWon();
+			}
+			soundscape?.Cue(won?"Victory":"Defeat");
+			string description=won?(practice?(reward>0?"Награда: +"+reward+" монет":"Награда этого уровня уже получена"):(match?"Предгорная роща открыта!":"Садовые террасы открыты!")):"Не получилось — попробуйте ещё раз.";
+			if(resultView!=null)resultView.Show(won,description,match?board.Carrots+"/8 моркови":hits+"/3 попаданий",ContinueMini);
+			else{if(match)miniLabel.text=description;else reactionLabel.text=description;miniResult=false;}
+		}
+		private void ContinueMini()
+		{
+			bool match=screen=="match",won=miniWon,training=practice;miniResult=false;
+			if(resultView!=null)resultView.Hide();
+			if(!won){if(match)StartMatch();else StartReaction();return;}
+			if(!training)game.FocusZone(match?ZoneId.Grove:ZoneId.Terraces);
+			Close();
 		}
 	}
 }

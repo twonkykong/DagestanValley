@@ -51,7 +51,7 @@ namespace DagestanValley.Farming
 			var definition = Find(id);
 			if (definition == null) return false;
 			progress.crop = id;
-			progress.durationSeconds = Mathf.Max(1f, definition.growthSeconds * (hasWell ? BalanceDefaults.WellTimeMultiplier : 1f));
+			progress.durationSeconds = Mathf.Max(1f, Mathf.Max(definition.growthSeconds, id==CropId.Wheat?32f:id==CropId.Carrot?65f:100f) * (hasWell ? BalanceDefaults.WellTimeMultiplier : 1f));
 			progress.remainingSeconds = progress.durationSeconds;
 			progress.state = PlotState.Growing;
 			RefreshVisual();

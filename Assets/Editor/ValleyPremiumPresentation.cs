@@ -70,15 +70,16 @@ namespace DagestanValley.EditorTools
 		}
 		private static Slider SettingSlider(Transform parent,Vector2 pos)
 		{
-			var root=Rect("Slider",parent,new Vector2(.5f,.5f),new Vector2(.5f,.5f),pos,new Vector2(405,44));
-			var bg=Rect("Track",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(0,-12));
-			var bgImg=bg.gameObject.AddComponent<Image>();bgImg.sprite=ReferenceSprite("Secondary");bgImg.type=Image.Type.Sliced;
-			var fillArea=Rect("Fill area",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-20,-14));
+			var root=Rect("Slider",parent,new Vector2(.5f,.5f),new Vector2(.5f,.5f),pos,new Vector2(420,60));
+			var touchArea=root.gameObject.AddComponent<Image>();touchArea.color=new Color(1,1,1,0);
+			var bg=Rect("Track",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(0,-38));
+			var bgImg=bg.gameObject.AddComponent<Image>();bgImg.sprite=rounded;bgImg.type=Image.Type.Sliced;bgImg.color=new Color32(210,190,154,255);
+			var fillArea=Rect("Fill area",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-30,-40));
 			var fill=Rect("Fill",fillArea,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
-			var fillImg=fill.gameObject.AddComponent<Image>();fillImg.sprite=ReferenceSprite("Primary");fillImg.type=Image.Type.Sliced;
-			var handleArea=Rect("Handle area",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-24,0));
-			var handle=Rect("Handle",handleArea,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,new Vector2(43,43));
-			var handleImg=handle.gameObject.AddComponent<Image>();handleImg.sprite=ReferenceSprite("Coin");
+			var fillImg=fill.gameObject.AddComponent<Image>();fillImg.sprite=rounded;fillImg.type=Image.Type.Sliced;fillImg.color=new Color32(114,161,70,255);fillImg.raycastTarget=false;
+			var handleArea=Rect("Handle area",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-30,0));
+			var handle=Rect("Handle",handleArea,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,new Vector2(42,42));
+			var handleImg=handle.gameObject.AddComponent<Image>();handleImg.sprite=SliderThumb();handleImg.preserveAspect=true;
 			var slider=root.gameObject.AddComponent<Slider>();slider.targetGraphic=handleImg;slider.fillRect=fill;slider.handleRect=handle;
 			slider.direction=Slider.Direction.LeftToRight;slider.minValue=0;slider.maxValue=1;slider.value=.8f;return slider;
 		}
@@ -179,16 +180,19 @@ namespace DagestanValley.EditorTools
 			var fill=Rect("Fill",track,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-6,-6));
 			var detailProgress=fill.gameObject.AddComponent<Image>();detailProgress.sprite=ReferenceSprite("Primary");detailProgress.type=Image.Type.Filled;detailProgress.fillMethod=Image.FillMethod.Horizontal;detailProgress.raycastTarget=false;
 			var settings=CardGroup("Settings controls",panel);
-			var music=SettingSlider(settings,new Vector2(72,190));
-			var sound=SettingSlider(settings,new Vector2(72,112));
-			CardText("Music",settings,new Vector2(.5f,.5f),new Vector2(-290,190),new Vector2(250,55),"Музыка",27);
-			CardText("Sound",settings,new Vector2(.5f,.5f),new Vector2(-290,112),new Vector2(250,55),"Звуки",27);
-			var musicValue=CardText("Music amount",settings,new Vector2(.5f,.5f),new Vector2(350,190),new Vector2(115,45),"80%",25);
-			var soundValue=CardText("Sound amount",settings,new Vector2(.5f,.5f),new Vector2(350,112),new Vector2(115,45),"80%",25);
-			CardText("Quality",settings,new Vector2(.5f,.5f),new Vector2(-290,28),new Vector2(250,55),"Качество",27);
+			var music=SettingSlider(settings,new Vector2(72,224));
+			var sound=SettingSlider(settings,new Vector2(72,154));
+			var ambience=SettingSlider(settings,new Vector2(72,84));
+			CardText("Music",settings,new Vector2(.5f,.5f),new Vector2(-290,224),new Vector2(250,55),"Музыка",27);
+			CardText("Sound",settings,new Vector2(.5f,.5f),new Vector2(-290,154),new Vector2(250,55),"Звуки",27);
+			var musicValue=CardText("Music amount",settings,new Vector2(.5f,.5f),new Vector2(350,224),new Vector2(115,45),"80%",25);
+			var soundValue=CardText("Sound amount",settings,new Vector2(.5f,.5f),new Vector2(350,154),new Vector2(115,45),"80%",25);
+			CardText("Ambience",settings,new Vector2(.5f,.5f),new Vector2(-290,84),new Vector2(250,55),"Природа",27);
+			var ambienceValue=CardText("Ambience amount",settings,new Vector2(.5f,.5f),new Vector2(350,84),new Vector2(115,45),"65%",25);
+			CardText("Quality",settings,new Vector2(.5f,.5f),new Vector2(-290,14),new Vector2(250,55),"Качество",27);
 			CardText("Resolution",settings,new Vector2(.5f,.5f),new Vector2(-290,-52),new Vector2(250,55),"Разрешение",27);
 			CardText("Mode",settings,new Vector2(.5f,.5f),new Vector2(-290,-132),new Vector2(250,55),"Режим",27);
-			var qualityNext=UiButton("Quality",settings,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(130,28),new Vector2(480,60),"",out TMP_Text qualityValue);
+			var qualityNext=UiButton("Quality",settings,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(130,14),new Vector2(480,60),"",out TMP_Text qualityValue);
 			var resolutionNext=UiButton("Resolution",settings,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(130,-52),new Vector2(480,60),"",out TMP_Text resolutionValue);
 			var windowToggle=UiButton("Window",settings,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(130,-132),new Vector2(480,60),"",out TMP_Text windowValue);
 			var apply=UiButton("Apply",settings,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(170,38),new Vector2(300,62),"Применить",out _);
@@ -196,7 +200,7 @@ namespace DagestanValley.EditorTools
 			SetRefs(v,new Dictionary<string,Object>{
 				{"stock",stock.gameObject},{"shop",shop.gameObject},{"map",map.gameObject},{"orders",orders.gameObject},{"settings",settings.gameObject},{"detail",detail.gameObject},
 				{"journal",journal.gameObject},{"shopUpgrade",upgrade.gameObject},{"journalCurrent",journalCurrent},{"journalProgress",journalProgress},{"journalOrders",journalOrders},{"journalFill",journalFill},
-				{"detailIcon",detailIcon},{"detailProgress",detailProgress},{"detailStatus",detailStatus},{"music",music},{"sound",sound},
+				{"detailIcon",detailIcon},{"detailProgress",detailProgress},{"detailStatus",detailStatus},{"music",music},{"sound",sound},{"ambience",ambience},{"ambienceValue",ambienceValue},
 				{"musicValue",musicValue},{"soundValue",soundValue},{"qualityValue",qualityValue},{"resolutionValue",resolutionValue},{"windowValue",windowValue},
 				{"qualityNext",qualityNext},{"resolutionNext",resolutionNext},{"windowToggle",windowToggle},{"apply",apply},{"back",back}});
 			var so=new SerializedObject(v);

@@ -20,15 +20,16 @@ namespace DagestanValley.UI
 		[SerializeField] private TMP_Text[] journalRows;
 		[SerializeField] private Image[] journalChecks;
 		[SerializeField] private Image journalFill;
-		private static readonly string[] QuestTitles={"Посадить пшеницу","Собрать пшеницу","Собрать яйца","Первый сюжетный заказ","Колодец и три в ряд","Морковь в роще","Сбор дерева","Овца и шерсть","Пять заказов","Мост и точный сбор","Ягоды и коровник","Молоко и мастерская","Сыр и восемь заказов","Улучшение и заказы","Праздничное оформление","Финальная поставка"};
+		private static readonly string[] QuestTitles={"Посадить пшеницу","Собрать пшеницу","Собрать яйца","Первый сюжетный заказ","Колодец и три в ряд","Морковь в роще","Сбор дерева","Овца и шерсть","Восемь заказов","Мост и точный сбор","Ягоды и коровник","Молоко и мастерская","Сыр и двенадцать заказов","Улучшение и заказы","Праздничное оформление","Финальная поставка"};
 		[SerializeField] private TMP_Text[] stockCounts,shopTitles,shopPrices,shopStatus,mapStatus,orderTitles,orderRewards,orderStatus,orderCounts;
 		[SerializeField] private Button[] shopBuy,mapGo,orderDeliver;
 		[SerializeField] private Image[] orderIcons;
 		[SerializeField] private Sprite[] resources,animals;
 		[SerializeField] private Image detailIcon,detailProgress;
 		[SerializeField] private TMP_Text detailStatus;
-		[SerializeField] private Slider music,sound;
-		[SerializeField] private TMP_Text musicValue,soundValue,qualityValue,resolutionValue,windowValue;
+		[SerializeField] private Slider music,sound,ambience;
+		[SerializeField] private TMP_Text musicValue,soundValue,ambienceValue,qualityValue,resolutionValue,windowValue;
+		private bool settingsOpen;
 		[SerializeField] private Button qualityNext,resolutionNext,windowToggle,apply,back;
 		private static readonly PurchaseId[] ShopIds={PurchaseId.Well,PurchaseId.Sheep,PurchaseId.Bridge,PurchaseId.Cow,PurchaseId.Workshop,PurchaseId.Festival};
 		private GameManager game;
@@ -43,11 +44,12 @@ namespace DagestanValley.UI
 			for(int i=0;i<shopBuy.Length;i++){int index=i;shopBuy[i].onClick.AddListener(()=>game.Buy(ShopIds[index],null));}
 			for(int i=0;i<mapGo.Length;i++){ZoneId zone=(ZoneId)i;mapGo[i].onClick.AddListener(()=>{game.FocusZone(zone);close();});}
 			for(int i=0;i<orderDeliver.Length;i++){bool story=i==0;orderDeliver[i].onClick.AddListener(()=>game.Deliver(story));}
-			music.onValueChanged.AddListener(_=>SettingsLabels());sound.onValueChanged.AddListener(_=>SettingsLabels());
+			music.onValueChanged.AddListener(_=>PreviewSound());sound.onValueChanged.AddListener(_=>PreviewSound());
+			if(ambience!=null)ambience.onValueChanged.AddListener(_=>PreviewSound());
 			qualityNext.onClick.AddListener(()=>{quality=(quality+1)%Mathf.Max(1,QualitySettings.names.Length);SettingsLabels();});
 			resolutionNext.onClick.AddListener(()=>{resolution=(resolution+1)%Mathf.Max(1,Screen.resolutions.Length);SettingsLabels();});
 			windowToggle.onClick.AddListener(()=>{fullscreen=!fullscreen;SettingsLabels();});
-			apply.onClick.AddListener(()=>{game.ApplyPresentationSettings(music.value,sound.value,quality,fullscreen,resolution);goBack();});
+			apply.onClick.AddListener(()=>{if(ambience!=null)PlayerPrefs.SetFloat("Valley.Ambience",ambience.value);game.ApplyPresentationSettings(music.value,sound.value,quality,fullscreen,resolution);ValleySoundscape.ClearPreview();goBack();});
 			back.onClick.AddListener(()=>goBack());
 			#if !UNITY_STANDALONE && !UNITY_EDITOR
 			resolutionNext.interactable=false;windowToggle.interactable=false;
@@ -56,6 +58,7 @@ namespace DagestanValley.UI
 		}
 		public void Show(string name)
 		{
+			if(settingsOpen&&name!="settings")ValleySoundscape.ClearPreview();settingsOpen=name=="settings";
 			stock.SetActive(name=="stock");shop.SetActive(name=="shop");map.SetActive(name=="map");
 			orders.SetActive(name=="orders");settings.SetActive(name=="settings");detail.SetActive(name=="animal"||name=="plot");
 			if(journal!=null)journal.SetActive(name=="tasks");
@@ -109,7 +112,7 @@ namespace DagestanValley.UI
 		{
 			if(journal==null)return;
 			journalCurrent.text=game.QuestText();
-			journalProgress.text="Сюжет: "+Mathf.Clamp(game.Quest-1,0,16)+" / 16 заданий";
+			journalProgress.text="Уровень "+game.FarmLevel+" · опыт "+game.FarmExperience+"\nИстория "+Mathf.Clamp(game.Quest-1,0,16)+"/16 · поручения "+game.ContractCount+"/16";
 			journalOrders.text=game.Quest==16?GameManager.Describe(BalanceDefaults.FestivalOrder()):
 				"Заказы: "+game.Orders+" · сюжетные "+game.StoryOrders+"/11";
 			if(journalFill!=null)journalFill.fillAmount=Mathf.Clamp01((game.Quest-1)/16f);
@@ -154,7 +157,7 @@ namespace DagestanValley.UI
 		public void RefreshAnimal(AnimalPen pen)
 		{
 			detailIcon.sprite=animals[(int)pen.Id];
-			float duration=Mathf.Max(1,pen.Definition.productionSeconds);
+			float duration=Mathf.Max(1,pen.Duration);
 			detailProgress.fillAmount=pen.State==ProductionState.Ready?1:pen.State==ProductionState.Producing?1-pen.Remaining/duration:0;
 			detailStatus.text=!pen.IsOwned?"Не куплено":pen.State==ProductionState.Ready?"Готово":pen.State==ProductionState.Producing?Mathf.CeilToInt(pen.Remaining)+" с":"Ожидает корм";
 		}
@@ -169,14 +172,22 @@ namespace DagestanValley.UI
 		{
 			var s=game.CurrentSettings;
 			music.SetValueWithoutNotify(s!=null?s.music:.8f);sound.SetValueWithoutNotify(s!=null?s.sound:.8f);
+			if(ambience!=null)ambience.SetValueWithoutNotify(PlayerPrefs.GetFloat("Valley.Ambience",.65f));
 			quality=QualitySettings.GetQualityLevel();fullscreen=Screen.fullScreen;
 			resolution=0;var sizes=Screen.resolutions;
 			for(int i=0;i<sizes.Length;i++)if(sizes[i].width==Screen.width&&sizes[i].height==Screen.height)resolution=i;
 			SettingsLabels();
 		}
+		private void PreviewSound()
+		{
+			ValleySoundscape.MusicPreview=music.value;ValleySoundscape.SoundPreview=sound.value;
+			if(ambience!=null)ValleySoundscape.AmbiencePreview=ambience.value;
+			SettingsLabels();
+		}
 		private void SettingsLabels()
 		{
 			musicValue.text=Mathf.RoundToInt(music.value*100)+"%";soundValue.text=Mathf.RoundToInt(sound.value*100)+"%";
+			if(ambience!=null&&ambienceValue!=null)ambienceValue.text=Mathf.RoundToInt(ambience.value*100)+"%";
 			var names=QualitySettings.names;qualityValue.text=names.Length>quality?names[quality]:"Стандарт";
 			var sizes=Screen.resolutions;resolutionValue.text=sizes.Length>resolution?sizes[resolution].width+" x "+sizes[resolution].height:Screen.width+" x "+Screen.height;
 			windowValue.text=fullscreen?"Полный экран":"Оконный";

@@ -38,7 +38,7 @@ namespace DagestanValley.EditorTools
 			DecorateLandscapeDetails(terraces,"Terraces",false);
 			var river=new DagestanLandscapeMesh(palette.Length,922);
 			river.Ground(-17,17,4,6.6f,0.6f,(x,z)=>-0.09f+0.012f*Mathf.Sin(x*0.9f),(x,y,z)=>16);
-			river.Save("Mountain stream",terraces,ArtRoot+"/TerraceStream.asset",palette);
+			AnimateWater(river.Save("Mountain stream",terraces,ArtRoot+"/TerraceStream.asset",palette));
 			var allPlots=new List<CropPlot>(yardPlots);
 			foreach(var p in yardPlots) BuildCropStages(p);
 			for(int i=0;i<3;i++)
@@ -128,6 +128,7 @@ namespace DagestanValley.EditorTools
 			if(key=="Grove")Pave(paths,new[]{new Vector2(0,3.5f),new Vector2(5,7),new Vector2(10,9)},1.4f);
 			paths.Save("Orchard walking paths",root,ArtRoot+"/"+key+"Paths.asset",palette);
 			DressZoneLandmarks(root,key);
+			DressBiome(root,key);
 		}
 
 		private static void Branch(DagestanLandscapeMesh m,Vector3 a,Vector3 b,float ra,float rb,int mat)
@@ -373,7 +374,7 @@ namespace DagestanValley.EditorTools
 		{
 			var r=Rect(name,parent,min,max,offset,size);var image=Plate(r,tint??Green);
 			var sprite=ReferenceSprite(tint.HasValue?"Header":"Primary");
-			if(sprite!=null){image.sprite=sprite;image.color=Color.white;image.type=Image.Type.Sliced;}
+			if(sprite!=null){image.sprite=sprite;image.color=tint.HasValue?new Color(1,.97f,.92f):new Color(.97f,1,.92f);image.type=Image.Type.Sliced;}
 			var button=r.gameObject.AddComponent<Button>();button.targetGraphic=image;
 			var colors=button.colors;colors.highlightedColor=new Color(1,.97f,.88f);colors.pressedColor=new Color(.83f,.78f,.65f);colors.disabledColor=new Color(.66f,.66f,.66f,.85f);button.colors=colors;
 			label=Label("Label",r,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,title,26,Cream);label.fontStyle=FontStyles.Bold;return button;
@@ -489,6 +490,7 @@ namespace DagestanValley.EditorTools
 			SetArray(so,"matchLabels",matchLabels);SetArray(so,"matchIcons",matchIcons);SetArray(so,"matchSprites",new Object[]{ReferenceSprite("Carrot"),ReferenceSprite("Berry"),ReferenceSprite("Wheat"),ReferenceSprite("Leaf")});
 			so.FindProperty("cards").objectReferenceValue=BuildCardViews(panel);so.ApplyModifiedPropertiesWithoutUndo();
 			BuildExperience(game,camera,hud,root,quest,questLabel,coinLabel,notice,stock,orders,tasks,shopButton,map,panel,match,reaction);
+			BuildDeluxePresentation(game,hud,root);
 			panel.parent.gameObject.SetActive(false);match.parent.gameObject.SetActive(false);reaction.parent.gameObject.SetActive(false);
 		}
 	}

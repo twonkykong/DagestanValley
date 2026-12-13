@@ -91,6 +91,7 @@ namespace DagestanValley.EditorTools
 				AssetDatabase.SaveAssets();
 				EditorSceneManager.SaveScene(scene);
 				CaptureArtPreview(camera);
+				BuildSeparateMenu(scene,art,camera);
 				report.Add("FarmWorld saved; camera, environment, gameplay links preserved.");
 				report.Add("Review Game view and run Q01–Q05 in Play mode; visual/animation acceptance is not automatic.");
 				string output = string.Join(Environment.NewLine, report);
