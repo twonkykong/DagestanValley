@@ -11,7 +11,7 @@ using UnityEngine.UI;
 
 namespace DagestanValley.UI
 {
-	public enum WorldAction { Plot, Animal, Orders, Well, CowSite, SheepSite, Workshop, Wood, Bridge, Festival, Travel }
+	public enum WorldAction { Plot, Animal, Orders, Well, CowSite, SheepSite, Workshop, Wood, Bridge, Festival, Travel, MatchStation }
 
 	[Serializable]
 	public sealed class WorldMarker
@@ -289,12 +289,23 @@ namespace DagestanValley.UI
 						m.visible=q>=7;m.caption=game.WoodAvailable>0?"Дерево · "+game.WoodAvailable:"Восстанавливается";
 						if(game.WoodAvailable>0){m.priority=q==7?5:3;m.color=ready;}break;
 					case WorldAction.Bridge:
-						Purchase(m,PurchaseId.Bridge,"Мост",q==10&&!game.Owned(PurchaseId.Bridge));break;
+						if(game.CanReaction||game.IsUnlocked(ZoneId.Terraces))
+						{
+							m.caption=game.CanReaction?"Точный сбор":"Тренировка";m.visible=true;
+							m.priority=game.CanReaction?7:1;m.color=game.CanReaction?ready:neutral;
+							m.progress.fillAmount=0;
+						}
+						else Purchase(m,PurchaseId.Bridge,"Мост",q==10&&!game.Owned(PurchaseId.Bridge));
+						break;
+					case WorldAction.MatchStation:
+						m.visible=game.CanMatch||game.IsUnlocked(ZoneId.Grove);
+						m.caption=game.CanMatch?"Три в ряд":"Игровой стол";
+						m.priority=game.CanMatch?7:1;m.color=game.CanMatch?ready:neutral;
+						m.progress.fillAmount=0;break;
 					case WorldAction.Festival:
 						Purchase(m,PurchaseId.Festival,"Ярмарка",q==15&&!game.Owned(PurchaseId.Festival));break;
 					case WorldAction.Travel:
-						m.caption=game.CanMatch?"Три в ряд":game.CanReaction?"Точный сбор":"Карта долины";
-						m.visible=q>=5;if(game.CanMatch||game.CanReaction)m.priority=6;break;
+						m.caption="Карта долины";m.visible=q>=5;m.priority=0;break;
 				}
 				if(m.hitbox!=null)m.hitbox.enabled=m.visible;
 				if(m.visible&&m.priority>=5)
@@ -309,7 +320,7 @@ namespace DagestanValley.UI
 			guideGroup.alpha=show?1:0;guideGroup.blocksRaycasts=show;guideGroup.interactable=show;
 			guideLabel.text=Guide(q);
 			focusButton.gameObject.SetActive(show&&q<=16);
-			focusLabel.text=goal!=null?"К цели":"Что дальше?";
+			focusLabel.text=game.CanMatch&&game.CurrentZone!=ZoneId.Yard||game.CanReaction&&game.CurrentZone!=ZoneId.Grove?"Карта":goal!=null?"К цели":"Что дальше?";
 			centerButton.gameObject.SetActive(show);zoomIn.gameObject.SetActive(show);zoomOut.gameObject.SetActive(show);
 			string screen=hud.CurrentScreen;
 			for(int i=0;i<activeIndicators.Length;i++)activeIndicators[i].enabled=screen==Pages[i];
@@ -322,7 +333,7 @@ namespace DagestanValley.UI
 			if(screen=="stock")stockChanged=-100;
 			badges[0].enabled=Time.unscaledTime-stockChanged<8;
 			badges[1].enabled=game.CanDeliver(true)||game.CanDeliver(false);
-			badges[2].enabled=game.CanMatch||game.CanReaction||Time.unscaledTime-questChanged<4;
+			badges[2].enabled=Time.unscaledTime-questChanged<4;
 			badges[3].enabled=canBuy;
 			int count=CountZones();if(count>zoneCount)zoneCount=count;
 			if(screen=="map")visitedZoneCount=count;
@@ -353,11 +364,11 @@ namespace DagestanValley.UI
 				case 2:return "Зелёная метка означает, что урожай готов.";
 				case 3:return "Курятник: покормите курицу и соберите яйца.";
 				case 4:return "Откройте доску заказов и сдайте продукты.";
-				case 5:return game.CanMatch?"Откройте испытание и отправляйтесь в рощу.":"Колодец ускоряет рост. Выполните ещё один заказ.";
+				case 5:return game.CanMatch?"Сыграйте за деревянным столом во дворе.":"Колодец и второй заказ откроют игровой стол." ;
 				case 6:return game.CurrentZone==ZoneId.Grove?"Посадите морковь на грядках рощи.":"Откройте карту и перейдите в рощу.";
 				case 7:return "Древесина хранится в лесной части рощи.";
 				case 8:return "Овца появится после покупки. Собирайте шерсть.";
-				case 10:return game.CanReaction?"Откройте «Точный сбор» в журнале.":"Купите ремонт моста в лавке.";
+				case 10:return game.CanReaction?(game.CurrentZone==ZoneId.Grove?"Подойдите к стойке испытания у переправы.":"Вернитесь в рощу к переправе."):"Купите ремонт моста в лавке.";
 				case 11:return "Ягодные грядки на террасах; коровник — во дворе.";
 				case 12:return "Молоко и мастерская нужны для производства сыра.";
 				case 13:return "Откройте мастерскую, когда будет готово молоко.";
@@ -386,7 +397,11 @@ namespace DagestanValley.UI
 				case WorldAction.Orders:hud.OpenOrders();break;
 				case WorldAction.Workshop:if(game.Owned(PurchaseId.Workshop))hud.OpenWorkshop();else hud.OpenShop();break;
 				case WorldAction.Wood:game.CollectWood();break;
-				case WorldAction.Travel:if(game.CanMatch||game.CanReaction)hud.OpenTasks();else hud.OpenMap();break;
+				case WorldAction.Travel:hud.OpenMap();break;
+				case WorldAction.MatchStation:hud.OpenMatchStation();break;
+				case WorldAction.Bridge:
+					if(game.CanReaction||game.IsUnlocked(ZoneId.Terraces))hud.OpenReactionStation();else hud.OpenShop();
+					break;
 				case WorldAction.SheepSite:case WorldAction.CowSite:hud.OpenAnimalShop();break;
 				default:hud.OpenShop();break;
 			}
@@ -395,6 +410,7 @@ namespace DagestanValley.UI
 		{
 			if(!hud.WorldInputAllowed)return;
 			RefreshState();
+			if(game.CanMatch&&game.CurrentZone!=ZoneId.Yard||game.CanReaction&&game.CurrentZone!=ZoneId.Grove){hud.OpenMap();return;}
 			if(goal!=null){cameraController.Focus(goal.anchor.position);return;}
 			int q=game.Quest;
 			if((q==6||q==7||q==8)&&game.IsUnlocked(ZoneId.Grove)&&game.CurrentZone!=ZoneId.Grove){hud.OpenMap();return;}

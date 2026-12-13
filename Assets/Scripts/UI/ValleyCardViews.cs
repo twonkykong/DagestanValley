@@ -129,7 +129,7 @@ namespace DagestanValley.UI
 			for(int i=0;i<mapGo.Length;i++)
 			{
 				var z=(ZoneId)i;bool unlocked=game.IsUnlocked(z);
-				mapStatus[i].text=game.CurrentZone==z?"Вы здесь":unlocked?"Открыто":i==1?"Пройдите три в ряд":"Отремонтируйте мост";
+				mapStatus[i].text=game.CurrentZone==z?"Вы здесь":unlocked?"Открыто":i==1?"Испытание во дворе":"Испытание у переправы";
 				mapGo[i].interactable=unlocked&&game.CurrentZone!=z;
 				var label=mapGo[i].GetComponentInChildren<TMP_Text>(true);if(label!=null)label.text=game.CurrentZone==z?"Вы здесь":unlocked?"Перейти":"Закрыто";
 			}

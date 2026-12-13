@@ -163,6 +163,16 @@ namespace DagestanValley.UI
 		public void OpenAnimalShop(){if(cards!=null)cards.SelectShopCategory(1);Show("shop");}
 		public void OpenWorkshop()=>Show("workshop");
 		public void OpenTasks()=>Show("tasks");
+		public void OpenMatchStation()
+		{
+			if(!WorldInputAllowed||game.CurrentZone!=ZoneId.Yard)return;
+			if(game.CanMatch||game.IsUnlocked(ZoneId.Grove))StartMatch();
+		}
+		public void OpenReactionStation()
+		{
+			if(!WorldInputAllowed||game.CurrentZone!=ZoneId.Grove)return;
+			if(game.CanReaction||game.IsUnlocked(ZoneId.Terraces))StartReaction();
+		}
 		public void OpenMap()=>Show("map");
 		public void Back()
 		{
@@ -254,8 +264,6 @@ namespace DagestanValley.UI
 				case "tasks":
 					panelTitle.text="Журнал заданий";panelBody.text=game.QuestText()+"\n\nЗаказы: "+game.Orders+" · сюжетные "+game.StoryOrders+"/11";
 					if(cards!=null&&cards.HasJournal){panelBody.gameObject.SetActive(false);cards.RefreshJournal();}
-					if(game.CanMatch||game.IsUnlocked(ZoneId.Grove)) ActionAt(0,"Три в ряд",StartMatch);
-					if(game.CanReaction||game.IsUnlocked(ZoneId.Terraces)) ActionAt(4,"Точный сбор",StartReaction);
 					if(game.CurrentZone==ZoneId.Grove) ActionAt(1,"Собрать полено · "+game.WoodAvailable,game.CollectWood,game.WoodAvailable>0);
 					if(game.Owned(PurchaseId.Workshop)) ActionAt(2,game.WorkshopState==ProductionState.Ready?"Забрать сыр":game.WorkshopState==ProductionState.Producing?"Сыр: "+Mathf.CeilToInt(game.WorkshopRemaining)+" с":"Приготовить сыр",game.Workshop,game.WorkshopState!=ProductionState.Producing);
 					if(game.Quest>=4)ActionAt(5,"Поручения · "+game.ContractCount+"/16",()=>Show("contracts"));
@@ -301,8 +309,6 @@ namespace DagestanValley.UI
 						panelBody.text="Три места одного горного хозяйства.";
 						for(int i=0;i<3;i++){ZoneId z=(ZoneId)i;ActionAt(i,GameManager.ZoneNames[i]+(game.IsUnlocked(z)?"":" · закрыто"),()=>{game.FocusZone(z);Close();},game.IsUnlocked(z));}
 					}
-					if(game.CanMatch||game.IsUnlocked(ZoneId.Grove)) ActionAt(cards!=null?6:3,"Три в ряд",StartMatch);
-					if(game.CanReaction||game.IsUnlocked(ZoneId.Terraces)) ActionAt(cards!=null?5:4,"Точный сбор",StartReaction);
 					break;
 				case "pause":
 					panelTitle.text="Пауза";panelBody.text="";
@@ -396,7 +402,7 @@ namespace DagestanValley.UI
 
 		private void StartMatch()
 		{
-			if(!game.CanMatch&&!game.IsUnlocked(ZoneId.Grove)){Close();return;}
+			if(game.CurrentZone!=ZoneId.Yard||!game.CanMatch&&!game.IsUnlocked(ZoneId.Grove)){Close();return;}
 			practice=!game.CanMatch;miniResult=miniWon=miniBusy=false;if(resultView!=null)resultView.Hide();
 			screen="match";panel.SetActive(false);reactionPanel.SetActive(false);matchPanel.SetActive(true);
 			if(experience!=null)experience.PanelOpened(matchPanel);
@@ -461,7 +467,7 @@ namespace DagestanValley.UI
 		}
 		private void StartReaction()
 		{
-			if(!game.CanReaction&&!game.IsUnlocked(ZoneId.Terraces)){Close();return;}
+			if(game.CurrentZone!=ZoneId.Grove||!game.CanReaction&&!game.IsUnlocked(ZoneId.Terraces)){Close();return;}
 			practice=!game.CanReaction;miniResult=miniWon=miniBusy=false;if(resultView!=null)resultView.Hide();
 			screen="reaction";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(true);
 			if(experience!=null)experience.PanelOpened(reactionPanel);

@@ -490,12 +490,12 @@ namespace DagestanValley.Core
 				case 2:return prefix+"Соберите пшеницу · "+Mathf.Min(6,data.collected[0])+"/6";
 				case 3:return prefix+"Соберите яйца · "+Mathf.Min(4,data.collected[3])+"/4";
 				case 4:return prefix+"Сдайте первый сюжетный заказ";
-				case 5:return prefix+(CanMatch?"Пройдите испытание «Три в ряд»":"Колодец и второй заказ");
+				case 5:return prefix+(CanMatch?"Сыграйте в три в ряд за столом во дворе":"Колодец и второй заказ");
 				case 6:return prefix+"Соберите морковь в роще · "+Mathf.Min(12,data.groveCarrotsCollected)+"/12";
 				case 7:return prefix+"Соберите дерево · "+Mathf.Min(8,data.collected[7])+"/8";
 				case 8:return prefix+"Купите овцу и соберите шерсть · "+Mathf.Min(4,data.collected[4])+"/4";
 				case 9:return prefix+"Выполните 8 заказов · "+Orders+"/8";
-				case 10:return prefix+(CanReaction?"Пройдите «Точный сбор»":"Оплатите ремонт моста");
+				case 10:return prefix+(CanReaction?"Пройдите точный сбор у переправы в роще":"Оплатите ремонт моста");
 				case 11:return prefix+"Ягоды "+Mathf.Min(12,data.terraceBerriesCollected)+"/12 и коровник";
 				case 12:return prefix+"Молоко "+Mathf.Min(6,data.collected[5])+"/6 и мастерская";
 				case 13:return prefix+"Сыр "+Mathf.Min(4,data.collected[6])+"/4; заказы "+Orders+"/12";

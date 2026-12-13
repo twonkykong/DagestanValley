@@ -84,7 +84,8 @@ namespace DagestanValley.EditorTools
 			Site(WorldAction.Workshop,ZoneId.Yard,new Vector3(-12,0,-10.5f),"Workshop",new Vector2(2.2f,2.2f),1.6f);
 			Site(WorldAction.SheepSite,ZoneId.Grove,new Vector3(11,0,9.3f),"Sheep",new Vector2(2.2f,2.2f),1.4f);
 			Site(WorldAction.Wood,ZoneId.Grove,new Vector3(-12,0,8),"Wood",new Vector2(1.65f,1.35f),1.5f);
-			Site(WorldAction.Bridge,ZoneId.Grove,new Vector3(12,0,-10),"Bridge",new Vector2(1.4f,1.4f),1.5f);
+			Site(WorldAction.Bridge,ZoneId.Grove,new Vector3(12,0,-10),"Bridge",new Vector2(1.65f,1.5f),2.0f);
+			Site(WorldAction.MatchStation,ZoneId.Yard,new Vector3(-10,0,-2.5f),"Carrot",new Vector2(1.65f,1.25f),1.8f);
 			Site(WorldAction.Festival,ZoneId.Terraces,new Vector3(10,0,9),"Shop",new Vector2(1.65f,1.65f),1.5f);
 			Site(WorldAction.Travel,ZoneId.Yard,new Vector3(0,0,-13),"Map",new Vector2(1.4f,.9f),1.4f);
 			Site(WorldAction.Travel,ZoneId.Grove,new Vector3(0,0,-12),"Map",new Vector2(1.4f,.9f),1.4f);
@@ -236,6 +237,15 @@ namespace DagestanValley.EditorTools
 				foreach(float x in new[]{-1f,1f})mesh.Stone(site+new Vector3(x,.48f,0),new Vector3(.24f,.96f,.24f),0,12,.025f);
 				mesh.Stone(site+new Vector3(0,.83f,0),new Vector3(2.15f,.18f,.18f),0,13,.035f);
 				mesh.Stone(site+new Vector3(0,.56f,0),new Vector3(1.7f,.42f,.12f),0,27,.02f);
+				// Small harvest-sorting station beside the crossing sign.
+				foreach(float x in new[]{-.68f,.68f})
+					foreach(float z in new[]{-1.10f,-.45f})
+						mesh.Stone(site+new Vector3(x,.43f,z),new Vector3(.13f,.86f,.13f),0,12,.02f);
+				mesh.Stone(site+new Vector3(0,.86f,-.77f),new Vector3(1.65f,.14f,1.02f),0,13,.025f);
+				mesh.Stone(site+new Vector3(0,.95f,-.77f),new Vector3(1.30f,.045f,.70f),0,30,.01f);
+				for(int j=0;j<7;j++)
+					mesh.Stone(site+new Vector3(-.54f+j*.18f,.985f,-.77f),new Vector3(.15f,.03f,.42f),0,j==3?5:j==2||j==4?23:27,.015f);
+				mesh.Stone(site+new Vector3(.12f,1.025f,-.77f),new Vector3(.065f,.08f,.48f),0,12,.01f);
 			}
 			else
 			{

@@ -18,7 +18,8 @@ namespace DagestanValley.EditorTools
 			new[]{new Vector2(-14,-9),new Vector2(-8,-9),new Vector2(0,-7),new Vector2(8,-9),new Vector2(13,-9)},
 			new[]{new Vector2(-12,2.4f),new Vector2(-8,0),new Vector2(0,-.8f),new Vector2(8,.1f),new Vector2(11,2)},
 			new[]{new Vector2(-1,5.3f),new Vector2(-4,8),new Vector2(-7,10.4f)},
-			new[]{new Vector2(11,2),new Vector2(13,7),new Vector2(12,10)}
+			new[]{new Vector2(11,2),new Vector2(13,7),new Vector2(12,10)},
+			new[]{new Vector2(-8,0),new Vector2(-9.5f,-1.2f)}
 		};
 
 		private static void ArrangeHeroYard(Transform world,CropPlot[] plots,AnimalPen pen)
@@ -37,7 +38,7 @@ namespace DagestanValley.EditorTools
 			foreach(float px in new[]{-3.6f,3.6f})
 				if(Mathf.Abs(x-px)<2.05f&&Mathf.Abs(z+4.2f)<1.9f)return false;
 			if(Mathf.Abs(x-11)<2.4f&&z>1.5f&&z<7.5f)return false;
-			foreach(var p in new[]{new Vector2(-1,7),new Vector2(12,-10.5f),new Vector2(-12,-10.5f)})
+			foreach(var p in new[]{new Vector2(-1,7),new Vector2(12,-10.5f),new Vector2(-12,-10.5f),new Vector2(-10,-2.5f)})
 				if(Mathf.Abs(x-p.x)<2.65f&&Mathf.Abs(z-p.y)<2.8f)return false;
 			foreach(var path in YardRoads)for(int i=0;i<path.Length-1;i++)
 			{
@@ -85,6 +86,24 @@ namespace DagestanValley.EditorTools
 						mesh.Stone(p+new Vector3(w,.018f,t),new Vector3(.38f,.11f,.36f),i*9,3,.07f);
 					}
 				}
+			}
+			// A permanent recreational table near the house. The board itself is a
+			// decorative mesh; availability and interaction are driven by the quest.
+			var table=new Vector3(-10,0,-2.5f);
+			foreach(float x in new[]{-.72f,.72f})foreach(float z in new[]{-.50f,.50f})
+				mesh.Stone(table+new Vector3(x,.43f,z),new Vector3(.16f,.86f,.16f),0,12,.025f);
+			mesh.Stone(table+new Vector3(0,.86f,0),new Vector3(1.95f,.16f,1.45f),0,13,.035f);
+			mesh.Stone(table+new Vector3(0,.955f,0),new Vector3(1.05f,.05f,1.05f),0,30,.015f);
+			for(int row=0;row<3;row++)for(int col=0;col<3;col++)
+			{
+				int mat=new[]{27,5,23,17}[(row*2+col)%4];
+				mesh.Stone(table+new Vector3((col-1)*.31f,.995f,(row-1)*.31f),new Vector3(.25f,.055f,.25f),0,mat,.045f);
+			}
+			foreach(float x in new[]{-1.36f,1.36f})
+			{
+				mesh.Stone(table+new Vector3(x,.28f,0),new Vector3(.47f,.12f,.62f),0,13,.025f);
+				foreach(float z in new[]{-.18f,.18f})
+					mesh.Stone(table+new Vector3(x,.12f,z),new Vector3(.18f,.26f,.13f),0,12,.02f);
 			}
 			// Order board with slanted roof, frame and paper slips.
 			var board=new Vector3(-7,0,10.4f);

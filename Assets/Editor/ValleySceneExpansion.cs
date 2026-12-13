@@ -186,6 +186,7 @@ namespace DagestanValley.EditorTools
 				float x=grass.Range(-17.7f,17.7f),z=grass.Range(-14.4f,13.8f);
 				if(yard&&!YardGrassAllowed(x,z))continue;
 				if(!yard&&(Mathf.Abs(z+8)<1.1f||Mathf.Abs(x)<1.2f&&z<3.5f||new[]{-7f,0f,7f}.Any(px=>Mathf.Abs(x-px)<2&&Mathf.Abs(z+3.6f)<2)))continue;
+				if(key=="Grove"&&Mathf.Abs(x-12)<2.1f&&Mathf.Abs(z+10)<2.1f)continue;
 				if(key=="Terraces"&&z>3.9f&&z<6.8f)continue;
 				float h=grass.Range(.09f,.23f),w=grass.Range(.022f,.055f);
 				for(int b=0;b<3;b++)
