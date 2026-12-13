@@ -62,6 +62,7 @@ namespace DagestanValley.EditorTools
 			view.exit=UiButton("Exit challenge",result,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,40),new Vector2(420,58),"В хозяйство",out _,new Color32(120,80,48,255));
 			result.parent.gameObject.SetActive(false);
 			SetRefs(hud,new Dictionary<string,Object>{{"resultView",view},{"soundscape",audio}});
+			BuildLivingActivities(game,hud,root,exp,audio);
 			report.Add("Deluxe UI: authored mini-game results, medals, replay/continue, 6 musical themes and separate ambience.");
 		}
 		private static AudioSource Source(GameObject target,bool loop)

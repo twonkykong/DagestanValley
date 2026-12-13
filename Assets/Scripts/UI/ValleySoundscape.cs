@@ -28,7 +28,7 @@ namespace DagestanValley.UI
 			if(!menu&&(game==null||!game.IsReady))return;
 			string page=menu?"menu":hud.CurrentScreen;
 			int zone=menu?0:(int)game.CurrentZone;
-			int desired=menu?0:page=="match"||page=="reaction"?4:game.Complete?5:1+zone;
+			int desired=menu?0:page=="match"||page=="reaction"||page=="merge"||page=="fishing"?4:game.Complete?5:1+zone;
 			if(desired!=track)
 			{
 				track=desired;musicFlip=!musicFlip;var source=musicFlip?musicA:musicB;
@@ -53,7 +53,10 @@ namespace DagestanValley.UI
 				if(revision!=game.NoticeRevision)
 				{
 					revision=game.NoticeRevision;string n=game.Notice;
-					if(n.Contains("посажены"))Cue("Plant");
+					if(n.StartsWith("Готово:"))Cue("Ready");
+					else if(n.StartsWith("Полив:"))Cue("Water");
+					else if(n.StartsWith("Забота:"))Cue("Feed");
+					else if(n.Contains("посажены"))Cue("Plant");
 					else if(n.Contains("Урожай собран"))Cue("Harvest");
 					else if(n.Contains("Кормление"))Cue("Feed");
 					else if(n.Contains("Продукция собрана"))Cue("Collect");

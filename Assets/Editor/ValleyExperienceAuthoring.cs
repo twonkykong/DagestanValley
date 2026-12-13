@@ -89,6 +89,14 @@ namespace DagestanValley.EditorTools
 			Site(WorldAction.Festival,ZoneId.Terraces,new Vector3(10,0,9),"Shop",new Vector2(1.65f,1.65f),1.5f);
 			Site(WorldAction.Travel,ZoneId.Yard,new Vector3(0,0,-13),"Map",new Vector2(1.4f,.9f),1.4f);
 			Site(WorldAction.Travel,ZoneId.Grove,new Vector3(0,0,-12),"Map",new Vector2(1.4f,.9f),1.4f);
+			for(int i=0;i<3;i++)
+			{
+				var zone=(ZoneId)i;
+				Site(WorldAction.DecorStation,zone,new Vector3(-5,0,-12),"Shop",new Vector2(1.05f,.85f),1.65f);
+				Site(WorldAction.Forage,zone,new Vector3(-15,0,-4),"Berry",new Vector2(1.0f,.9f),1.15f);
+			}
+			Site(WorldAction.MergeStation,ZoneId.Yard,new Vector3(7,0,9),"Wheat",new Vector2(1.3f,1.05f),1.65f);
+			Site(WorldAction.FishingStation,ZoneId.Grove,new Vector3(-15,0,2),"Berry",new Vector2(1.25f,1.0f),1.65f);
 			exp.markers=list.ToArray();
 
 			// Lower central guidance is contextual and outside the navigation touch targets.

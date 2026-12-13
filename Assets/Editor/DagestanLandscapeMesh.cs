@@ -153,7 +153,7 @@ namespace DagestanValley.EditorTools
 			mesh.SetUVs(0, uv);
 			var used=new System.Collections.Generic.List<int>();
 			for(int i=0;i<triangles.Length;i++)if(triangles[i].Count>0)used.Add(i);
-			bool compact=name.StartsWith("Leaf canopy",System.StringComparison.Ordinal)||name=="Tree trunks and branches";
+			bool compact=name.StartsWith("Leaf canopy",System.StringComparison.Ordinal)||name=="Tree trunks and branches"||name.StartsWith("Decor item ",System.StringComparison.Ordinal)||name.StartsWith("Living landmarks ",System.StringComparison.Ordinal);
 			if(!compact){used.Clear();for(int i=0;i<triangles.Length;i++)used.Add(i);}
 			mesh.subMeshCount=used.Count;
 			for(int i=0;i<used.Count;i++)mesh.SetTriangles(triangles[used[i]],i);

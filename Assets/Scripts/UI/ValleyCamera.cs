@@ -49,7 +49,7 @@ namespace DagestanValley.UI
 		{
 			if(cam==null||game==null||!game.IsReady)return;
 			float dt=Time.unscaledDeltaTime;
-			bool canMove=Time.timeScale>0&&(hud==null||hud.WorldInputAllowed);
+			bool canMove=Time.timeScale>0&&(hud==null||hud.WorldInputAllowed||hud.DecorationInputAllowed);
 			if(canMove)
 			{
 				if(Input.touchCount>=2)

@@ -21,7 +21,12 @@ namespace DagestanValley.Core
 		[SerializeField] private GameObject[] buildingVisuals;
 		[SerializeField] private Transform[] zoneAnchors;
 		private SaveData data;
+		public LivingState Living { get; private set; } = new LivingState();
+		public float FarmSeconds=>IsReady?(float)data.totalSecondsPlayed:0;
+		private const string LivingPrefix="valley-living-v1:";
+		public event Action LivingChanged;
 		private float autoSaveElapsed;
+		private readonly List<string> readyNotices=new List<string>(12);
 		private HashSet<string> plantedPlots;
 		public EconomyService Economy { get; private set; }
 		public bool IsReady => data != null;
@@ -102,13 +107,14 @@ namespace DagestanValley.Core
 		{
 			data = saved;
 			Economy = new EconomyService();
-			try { Economy.Restore(data.coins, data.inventory, data.deliveredOrders); }
+			try { Economy.Restore(data.coins, data.inventory, data.deliveredOrders.Where(x=>x!=null&&!x.StartsWith(LivingPrefix,StringComparison.Ordinal)).ToArray()); }
 			catch (Exception exception)
 			{
 				Debug.LogWarning("Сохранение экономики повреждено: " + exception.Message, this);
 				data = new SaveData();
 				Economy = new EconomyService();
 			}
+			Living=LivingState.Decode(data.deliveredOrders,LivingPrefix);
 			data.storyOrdersDelivered = Mathf.Max(data.storyOrdersDelivered, data.deliveredOrders.Count(x => x != null && x.StartsWith("story-")));
 			plantedPlots = new HashSet<string>(data.plantedStartingPlots);
 			if (!IsUnlocked(data.activeZone)) data.activeZone = ZoneId.Yard;
@@ -135,19 +141,22 @@ namespace DagestanValley.Core
 		{
 			if (!IsReady) return;
 			float dt = Time.deltaTime;
+			if(dt<=0)return;
 			data.totalSecondsPlayed += dt;
-			foreach (var plot in plots) if (plot != null) plot.Tick(dt);
-			foreach (var pen in pens) if (pen != null) pen.Tick(dt);
+			var ready=readyNotices;ready.Clear();
+			foreach(var plot in plots)if(plot!=null){bool growing=plot.State==PlotState.Growing;plot.Tick(dt);if(growing&&plot.State==PlotState.Ready)ready.Add("Урожай · "+ZoneNames[(int)plot.Zone]);}
+			foreach(var pen in pens)if(pen!=null){bool producing=pen.State==ProductionState.Producing;pen.Tick(dt);if(producing&&pen.State==ProductionState.Ready)ready.Add(ResourceNames[(int)pen.Definition.product]+" · "+ZoneNames[pen.Id==AnimalId.Sheep?1:0]);}
 			if (data.workshopState == ProductionState.Producing)
 			{
 				data.workshopRemainingSeconds = Mathf.Max(0, data.workshopRemainingSeconds - dt);
-				if (data.workshopRemainingSeconds <= 0) data.workshopState = ProductionState.Ready;
+				if(data.workshopRemainingSeconds<=0){data.workshopState=ProductionState.Ready;ready.Add("Сыр · Горный двор");}
 			}
 			if (data.availableWood < BalanceDefaults.WoodCapacity)
 			{
 				data.woodRemainingSeconds = Mathf.Max(0, data.woodRemainingSeconds - dt);
 				if (data.woodRemainingSeconds <= 0) data.availableWood = BalanceDefaults.WoodCapacity;
 			}
+			if(ready.Count>0){Notice="Готово: "+string.Join("; ",ready.Distinct());Save();}
 			autoSaveElapsed += dt;
 			if (autoSaveElapsed >= 60f) Save();
 		}
@@ -193,11 +202,34 @@ namespace DagestanValley.Core
 		{
 			if (pen == null || !pen.IsOwned) { Notice = "Сначала купите животное."; return; }
 			if (Quest < 3) { Notice = "Сначала соберите 6 пшеницы."; return; }
-			if (pen.State == ProductionState.Waiting) Notice = pen.Feed(Economy) ? "Кормление выполнено." : "Нужно: "+ResourceNames[(int)pen.Definition.feed.item]+" ×"+pen.Definition.feed.amount;
+			if (pen.State == ProductionState.Waiting)
+			{
+				if(pen.Feed(Economy))
+				{
+					Living.caredAnimals.Remove((int)pen.Id);Notice="Кормление выполнено.";Save();
+				}
+				else Notice="Нужно: "+ResourceNames[(int)pen.Definition.feed.item]+" ×"+pen.Definition.feed.amount;
+			}
 			else if (pen.State == ProductionState.Ready) Notice = pen.Collect(Economy) ? "Продукция собрана." : "Сбор недоступен.";
 			else Notice = "Продукция ещё не готова.";
 		}
 
+		public bool CanWater(CropPlot plot)=>IsReady&&HasWell&&plot!=null&&plot.Zone==CurrentZone&&plot.State==PlotState.Growing&&!Living.wateredPlots.Contains(plot.Id);
+		public void Water(CropPlot plot)
+		{
+			if(!CanWater(plot))return;
+			float seconds=Mathf.Min(plot.Remaining,Mathf.Min(12f,plot.Snapshot().durationSeconds*.15f));
+			Living.wateredPlots.Add(plot.Id);plot.Tick(seconds);
+			CommitLiving("Полив: рост ускорен на "+Mathf.CeilToInt(seconds)+" с"+(plot.State==PlotState.Ready?" · урожай готов!":""));
+		}
+		public bool CanCare(AnimalPen pen)=>IsReady&&pen!=null&&pen.IsOwned&&pen.State==ProductionState.Producing&&(pen.Id==AnimalId.Sheep?ZoneId.Grove:ZoneId.Yard)==CurrentZone&&!Living.caredAnimals.Contains((int)pen.Id);
+		public void Care(AnimalPen pen)
+		{
+			if(!CanCare(pen))return;
+			float seconds=Mathf.Min(pen.Remaining,Mathf.Min(8,pen.Duration*.10f));
+			Living.caredAnimals.Add((int)pen.Id);pen.Tick(seconds);
+			CommitLiving("Забота: "+pen.Definition.displayName+" · быстрее на "+Mathf.CeilToInt(seconds)+" с"+(pen.State==ProductionState.Ready?" · готово!":""));
+		}
 		private sealed class StoryOrder
 		{
 			public readonly int gate, reward;
@@ -435,6 +467,7 @@ namespace DagestanValley.Core
 
 		private void OnPlanted(CropPlot plot,CropId crop)
 		{
+			Living.wateredPlots.Remove(plot.Id);
 			if(plot.Zone==ZoneId.Yard && crop==CropId.Wheat)
 			{
 				plantedPlots.Add(plot.Id); data.wheatPlanted=plantedPlots.Count;
@@ -505,11 +538,13 @@ namespace DagestanValley.Core
 				default:return "Праздник урожая · свободная игра";
 			}
 		}
+		public void LivingNotice(string message){Notice=message;}
+		public void CommitLiving(string message){Notice=message;Save();LivingChanged?.Invoke();}
 		public void Save()
 		{
 			if(!IsReady || Economy==null) return;
 			data.coins=Economy.Coins; data.inventory=Economy.InventorySnapshot();
-			data.deliveredOrders=Economy.DeliveredOrderSnapshot();
+			data.deliveredOrders=Economy.DeliveredOrderSnapshot().Concat(new[]{LivingPrefix+Living.Encode()}).ToArray();
 			data.cropPlots=plots.Where(p=>p!=null).Select(p=>p.Snapshot()).ToArray();
 			data.animals=pens.Where(p=>p!=null).Select(p=>p.Snapshot()).ToArray();
 			saveService.Save(data); autoSaveElapsed=0;

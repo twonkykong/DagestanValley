@@ -11,7 +11,7 @@ using UnityEngine.UI;
 
 namespace DagestanValley.UI
 {
-	public enum WorldAction { Plot, Animal, Orders, Well, CowSite, SheepSite, Workshop, Wood, Bridge, Festival, Travel, MatchStation }
+	public enum WorldAction { Plot, Animal, Orders, Well, CowSite, SheepSite, Workshop, Wood, Bridge, Festival, Travel, MatchStation, DecorStation, MergeStation, FishingStation, Forage }
 
 	[Serializable]
 	public sealed class WorldMarker
@@ -179,7 +179,7 @@ namespace DagestanValley.UI
 				else
 				{
 					if(notice!=null)notice.GetComponent<Image>().color=new Color(.20f,.30f,.15f,.94f);
-					if(n.Contains("посажены")||n.Contains("собран")||n.Contains("покупка выполнена")||n.Contains("кормление"))BurstAtInteraction();
+					if(n.Contains("посажены")||n.Contains("собран")||n.Contains("покупка выполнена")||n.Contains("кормление")||n.StartsWith("полив:")||n.StartsWith("забота:"))BurstAtInteraction();
 				}
 			}
 			if(noticeGroup!=null)
@@ -306,6 +306,16 @@ namespace DagestanValley.UI
 						Purchase(m,PurchaseId.Festival,"Ярмарка",q==15&&!game.Owned(PurchaseId.Festival));break;
 					case WorldAction.Travel:
 						m.caption="Карта долины";m.visible=q>=5;m.priority=0;break;
+					case WorldAction.DecorStation:
+						m.caption="Обустройство";m.visible=q>=2;m.priority=1;break;
+					case WorldAction.MergeStation:
+						m.caption="Слияние урожая";m.visible=q>=2;m.priority=1;break;
+					case WorldAction.FishingStation:
+						m.caption="Рыбалка";m.visible=game.IsUnlocked(ZoneId.Grove);m.priority=1;break;
+					case WorldAction.Forage:
+						m.visible=q>=2&&game.Living.ForageReady(m.zone,game.FarmSeconds);
+						m.caption=m.zone==ZoneId.Yard?"Цветы":m.zone==ZoneId.Grove?"Грибы":"Дикие ягоды";
+						m.color=ready;m.priority=2;break;
 				}
 				if(m.hitbox!=null)m.hitbox.enabled=m.visible;
 				if(m.visible&&m.priority>=5)
@@ -321,7 +331,7 @@ namespace DagestanValley.UI
 			guideLabel.text=Guide(q);
 			focusButton.gameObject.SetActive(show&&q<=16);
 			focusLabel.text=game.CanMatch&&game.CurrentZone!=ZoneId.Yard||game.CanReaction&&game.CurrentZone!=ZoneId.Grove?"Карта":goal!=null?"К цели":"Что дальше?";
-			centerButton.gameObject.SetActive(show);zoomIn.gameObject.SetActive(show);zoomOut.gameObject.SetActive(show);
+			centerButton.gameObject.SetActive(show||hud.DecorationInputAllowed);zoomIn.gameObject.SetActive(show||hud.DecorationInputAllowed);zoomOut.gameObject.SetActive(show||hud.DecorationInputAllowed);
 			string screen=hud.CurrentScreen;
 			for(int i=0;i<activeIndicators.Length;i++)activeIndicators[i].enabled=screen==Pages[i];
 			bool canBuy=false;
@@ -399,6 +409,7 @@ namespace DagestanValley.UI
 				case WorldAction.Wood:game.CollectWood();break;
 				case WorldAction.Travel:hud.OpenMap();break;
 				case WorldAction.MatchStation:hud.OpenMatchStation();break;
+				case WorldAction.DecorStation:case WorldAction.MergeStation:case WorldAction.FishingStation:case WorldAction.Forage:hud.OpenLiving(m.action);break;
 				case WorldAction.Bridge:
 					if(game.CanReaction||game.IsUnlocked(ZoneId.Terraces))hud.OpenReactionStation();else hud.OpenShop();
 					break;

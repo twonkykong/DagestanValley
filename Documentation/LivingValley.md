@@ -1,0 +1,14 @@
+# Living Valley update
+Base: dc30c57. User feedback: 105 seconds of milk production should be filled with meaningful activities.
+ 
+## Source implementation
+- Existing match-3 and precision harvest now leave Time.timeScale at 1. Production, wood and cheese timers run in these and the new activities. Actual pause, settings and menu continue to pause production. Ready transition notifications identify the resource and region; no automatic collection.
+- 20 distinct authored decoration meshes and prefabs, 6 reserved pads per location (18 total). A world decoration kiosk opens a docked panel; choose a pad by button or tap in the world, browse a model preview, buy, rotate 90 degrees, move to a free pad in the same zone, or sell for half the original price. No arbitrary free placement or moving production buildings, to protect paths and gameplay. Prefab instantiation is normal runtime gameplay; all panels and placement guides are authored in the existing editor command.
+- Harvest merge at a separate fruit table in Yard, available from Q02. Six columns, six rows, seven tiers, adjacent merge chains, score, record, next tile, feedback, manual bank or full board result. Grid puzzle, not a physical Suika clone. 
+- Fishing at Grove brook: 45 second round, random bite, timely hook, manage tension and reel progress, five species, catch record and collection. Replays available. Rewards capped at 25 coins per completed session and at most one reward per 90 game seconds per activity, unlocked at Q04, so activities do not replace the economy. Nature gathering stations give small rewards and three collection entries; 100 game-second cooldown.
+- Save compatibility: one namespaced base64 JSON metadata entry in the existing deliveredOrders save envelope, stripped before restoring the economy order set. Old saves have no entry and load a fresh LivingState; New Game resets it. All decoration and completed activity changes save via GameManager. Existing quest IDs and economy types unchanged.
+- The existing editor option 2 authors the new models, world interaction anchors, UI and assets. Option 3 can also update this set on an already built local three-zone world. 
+## QA
+Source review only. Unity compilation, rendering, placement clearance, mobile gestures, audio and actual save round-trip are not verified in the remote environment. Full free placement, sheep herding, dedicated animal-heart animations, larger exploration collection, separate achievement screen, and fully animated physics merge remain deferred. No claim of completed production acceptance.
+
+- Optional care: water a growing plot once per crop cycle after buying the well, reducing remaining growth by 15% of duration (max 12 s); care for an animal once per production cycle, up to 8 s. The per-cycle flags are persisted, reset after planting/feeding, and use existing timer transitions and particle/sound feedback. No extra resources or quest advancement from care alone.

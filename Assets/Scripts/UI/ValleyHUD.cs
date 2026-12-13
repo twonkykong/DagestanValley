@@ -49,6 +49,15 @@ namespace DagestanValley.UI
 		[SerializeField] private ValleyExperience experience;
 		public string CurrentScreen=>screen;
 		public bool WorldInputAllowed=>screen=="";
+		public bool DecorationInputAllowed=>screen=="decorate";
+		[SerializeField] private ValleyLivingActivities living;
+		public bool EnterLiving(string page)
+		{
+			if(!WorldInputAllowed||living==null)return false;
+			screen=page;ClearSelection();panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(false);Time.timeScale=1;return true;
+		}
+		public void OpenLiving(WorldAction action){if(living!=null&&WorldInputAllowed)living.Open(action);}
+		public void ExitLiving(){if(living!=null)living.Hide();Close();}
 		public Transform SelectedObject=>plot!=null?plot.transform:animal!=null?animal.transform:null;
 		private bool pointerTracking;
 		private Vector2 start;
@@ -186,6 +195,7 @@ namespace DagestanValley.UI
 		}
 		private void Show(string name)
 		{
+			if(living!=null)living.Hide();
 			bool changed=screen!=name;screen=name;panel.SetActive(true);matchPanel.SetActive(false);reactionPanel.SetActive(false);
 			if(name!="plot"&&name!="animal")ClearSelection();
 			if(changed&&experience!=null)experience.PanelOpened(panel);
@@ -197,6 +207,7 @@ namespace DagestanValley.UI
 		private void Close()
 		{
 			if(miniBusy)return;
+			if(living!=null)living.Hide();
 			if(miniResult&&miniWon&&!practice){ContinueMini();return;}
 			miniResult=false;if(resultView!=null)resultView.Hide();
 			screen="";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(false);if(cards!=null)cards.HideAll();
@@ -239,6 +250,7 @@ namespace DagestanValley.UI
 						panelBody.text="Здесь растёт "+GameManager.ResourceNames[(int)c].ToLowerInvariant()+". Семена бесплатны.";
 					}
 					else if(plot.State==PlotState.Ready) ActionAt(0,"Собрать урожай",()=>game.ActOnPlot(plot));
+					else if(plot.State==PlotState.Growing&&game.HasWell)ActionAt(0,game.CanWater(plot)?"Полить":"Уже полито",()=>game.Water(plot),game.CanWater(plot));
 					if(!plot.IsUpgraded)
 					{
 						var upgrade=game.ShopItem(PurchaseId.PlotUpgrade);
@@ -255,7 +267,8 @@ namespace DagestanValley.UI
 					bool feed=game.Economy.Count(animal.Definition.feed.item)>=animal.Definition.feed.amount;
 					if(animal.State==ProductionState.Waiting&&animal.IsOwned)
 						panelBody.text+="\nВ наличии: "+game.Economy.Count(animal.Definition.feed.item)+(game.Quest<3?"\nСначала соберите пшеницу.":"");
-					ActionAt(0,animal.State==ProductionState.Ready?"Собрать продукцию":animal.State==ProductionState.Producing?"Подождите":"Покормить",()=>game.ActOnAnimal(animal),animal.IsOwned&&game.Quest>=3&&(animal.State==ProductionState.Ready||animal.State==ProductionState.Waiting&&feed));
+					if(animal.State==ProductionState.Producing)ActionAt(0,game.CanCare(animal)?"Позаботиться":"Уже позаботились",()=>game.Care(animal),game.CanCare(animal));
+					else ActionAt(0,animal.State==ProductionState.Ready?"Собрать продукцию":"Покормить",()=>game.ActOnAnimal(animal),animal.IsOwned&&game.Quest>=3&&(animal.State==ProductionState.Ready||animal.State==ProductionState.Waiting&&feed));
 					break;
 				case "workshop":
 					panelTitle.text="Сырная мастерская";
@@ -413,7 +426,7 @@ namespace DagestanValley.UI
 			practice=!game.CanMatch;miniResult=miniWon=miniBusy=false;if(resultView!=null)resultView.Hide();
 			screen="match";panel.SetActive(false);reactionPanel.SetActive(false);matchPanel.SetActive(true);
 			if(experience!=null)experience.PanelOpened(matchPanel);
-			Time.timeScale=0;board.Reset();chosen=-1;DrawMatch();
+			Time.timeScale=1;board.Reset();chosen=-1;DrawMatch();
 		}
 		private void SelectTile(int index)
 		{
@@ -478,7 +491,7 @@ namespace DagestanValley.UI
 			practice=!game.CanReaction;miniResult=miniWon=miniBusy=false;if(resultView!=null)resultView.Hide();
 			screen="reaction";panel.SetActive(false);matchPanel.SetActive(false);reactionPanel.SetActive(true);
 			if(experience!=null)experience.PanelOpened(reactionPanel);
-			Time.timeScale=0;attempts=hits=0;phase=0;reactionEnded=false;reactionHold=0;reactionRetry.gameObject.SetActive(false);reactionStop.interactable=true;
+			Time.timeScale=1;attempts=hits=0;phase=0;reactionEnded=false;reactionHold=0;reactionRetry.gameObject.SetActive(false);reactionStop.interactable=true;
 			reactionTarget.anchorMin=new Vector2(.39f,0);reactionTarget.anchorMax=new Vector2(.61f,1);
 			reactionLabel.text="Точный сбор · 0/3 попаданий · 0/5 попыток";
 		}
