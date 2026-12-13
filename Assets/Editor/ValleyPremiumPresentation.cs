@@ -176,7 +176,7 @@ namespace DagestanValley.EditorTools
 
 		private static void ApplySurfaceTextures()
 		{
-			const string dir="Assets/Textures/Valley";Directory.CreateDirectory(dir);
+			const string dir="Assets/Textures/Valley/V2";Directory.CreateDirectory(dir);
 			AssetDatabase.Refresh();
 			foreach(string key in new[]{"Meadow","Limestone","Timber","Soil"})
 			{
@@ -190,7 +190,7 @@ namespace DagestanValley.EditorTools
 						float n=Mathf.PerlinNoise(u*9+17,v*9+31);
 						float fine=Mathf.PerlinNoise(u*47+3,v*47+11);
 						float grain=key=="Timber"?Mathf.PerlinNoise(u*46+11,v*3+29):fine;
-						float c=Mathf.Clamp01(.77f+n*.16f+grain*.13f);
+						float c=Mathf.Clamp01(.90f+n*.055f+grain*.045f);
 						tex.SetPixel(x,y,new Color(c,c,c));
 					}
 					tex.Apply();File.WriteAllBytes(path,tex.EncodeToPNG());Object.DestroyImmediate(tex);
@@ -203,10 +203,11 @@ namespace DagestanValley.EditorTools
 				{
 					var mat=AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(id));
 					if(mat==null||!mat.HasProperty("_BaseMap"))continue;
+					if(!AssetDatabase.GetAssetPath(mat).StartsWith(MatRoot+"/",StringComparison.Ordinal))continue;
 					string n=mat.name.ToLowerInvariant();
 					bool use=key=="Meadow"&&(n.Contains("meadow")||n.Contains("grass"))||key=="Limestone"&&(n.Contains("limestone")||n.Contains("rock")||n.Contains("stone"))||key=="Timber"&&(n.Contains("timber")||n.Contains("walnut")||n.Contains("wood"))||key=="Soil"&&n.Contains("soil");
 					if(!use)continue;
-					mat.SetTexture("_BaseMap",texture);mat.SetTextureScale("_BaseMap",new Vector2(.66f,.66f));EditorUtility.SetDirty(mat);
+					mat.SetTexture("_BaseMap",texture);mat.SetTextureScale("_BaseMap",new Vector2(.55f,.55f));EditorUtility.SetDirty(mat);
 				}
 			}
 		}

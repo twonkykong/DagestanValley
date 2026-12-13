@@ -46,9 +46,10 @@ namespace DagestanValley.EditorTools
 				allPlots.Add(ClonePlot(yardPlots[0],grove,ZoneId.Grove,i,new Vector3(-4+i*3,0,-1.7f)));
 				allPlots.Add(ClonePlot(yardPlots[0],terraces,ZoneId.Terraces,i,new Vector3(-4+i*3,0,-1.7f)));
 			}
-			var cow=CloneAnimal(chicken,art,AnimalId.Cow,new Vector3(5.2f,0,4.4f));
+			var cow=CloneAnimal(chicken,art,AnimalId.Cow,new Vector3(7.5f,0,-5.8f));
 			var sheep=CloneAnimal(chicken,grove,AnimalId.Sheep,new Vector3(4.5f,0,3.8f));
-			var workshop=BuildShed(art,"Workshop","Workshop",new Vector3(-5.4f,0,-4.6f),3.0f);
+			BuildDistinctAnimalShelter(cow,true);BuildDistinctAnimalShelter(sheep,false);
+			var workshop=BuildShed(art,"Workshop","Workshop",new Vector3(-7.7f,0,-5.6f),3.0f);
 			var bridge=BuildShed(terraces,"Repaired crossing","Bridge",new Vector3(0,-0.05f,5.3f),1.0f);
 			var festival=new GameObject("Festival decorations").transform;festival.SetParent(terraces,false);
 			for(int i=0;i<3;i++)
@@ -69,6 +70,12 @@ namespace DagestanValley.EditorTools
 			so.ApplyModifiedPropertiesWithoutUndo();
 			var cam= camera.GetComponent<ValleyCamera>()??camera.gameObject.AddComponent<ValleyCamera>();
 			SetRefs(cam,new Dictionary<string,Object>{{"game",manager}});
+			var cameraSettings=new SerializedObject(cam);
+			cameraSettings.FindProperty("offset").vector3Value=new Vector3(3.2f,16.3f,-20.4f);
+			cameraSettings.FindProperty("lookOffset").vector3Value=new Vector3(0,.65f,1.2f);
+			cameraSettings.FindProperty("minZoom").floatValue=7;
+			cameraSettings.FindProperty("maxZoom").floatValue=10.8f;
+			cameraSettings.ApplyModifiedPropertiesWithoutUndo();
 			BuildHud(manager,camera);
 			report.Add("Expanded scene: 3 zones, 8 plots, 3 animal pens, store buildings and scene-authored campaign HUD.");
 		}
@@ -84,10 +91,10 @@ namespace DagestanValley.EditorTools
 			var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
 			if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,path);}
 			var tone=VolumeSetting<Tonemapping>(profile);tone.mode.Override(TonemappingMode.ACES);
-			var color=VolumeSetting<ColorAdjustments>(profile);color.postExposure.Override(.18f);color.contrast.Override(17f);color.saturation.Override(12f);
-			var balance=VolumeSetting<WhiteBalance>(profile);balance.temperature.Override(13f);balance.tint.Override(2f);
-			var bloom=VolumeSetting<Bloom>(profile);bloom.threshold.Override(1.05f);bloom.intensity.Override(.16f);bloom.scatter.Override(.52f);
-			var vignette=VolumeSetting<Vignette>(profile);vignette.intensity.Override(.18f);vignette.smoothness.Override(.58f);
+			var color=VolumeSetting<ColorAdjustments>(profile);color.postExposure.Override(.36f);color.contrast.Override(6f);color.saturation.Override(10f);
+			var balance=VolumeSetting<WhiteBalance>(profile);balance.temperature.Override(9f);balance.tint.Override(1f);
+			var bloom=VolumeSetting<Bloom>(profile);bloom.threshold.Override(1.05f);bloom.intensity.Override(.12f);bloom.scatter.Override(.52f);
+			var vignette=VolumeSetting<Vignette>(profile);vignette.intensity.Override(.08f);vignette.smoothness.Override(.58f);
 			var existing=GameObject.Find("Valley Global Volume");
 			var volume=existing!=null?existing.GetComponent<Volume>():new GameObject("Valley Global Volume").AddComponent<Volume>();
 			if(volume==null)volume=existing.AddComponent<Volume>();
@@ -155,30 +162,31 @@ namespace DagestanValley.EditorTools
 		{
 			var trees=new DagestanLandscapeMesh(palette.Length,736+key.Length);
 			var grass=new DagestanLandscapeMesh(palette.Length,842+key.Length);
-			var treeSpots=yard?new[]{new Vector3(-8.1f,0,2.8f),new Vector3(-8.8f,0,7.2f),new Vector3(-1.6f,0,6.5f),new Vector3(6.7f,0,6.5f),new Vector3(8.7f,0,-2.5f),new Vector3(-8.5f,0,-4.5f)}:
+			var treeSpots=yard?new[]{new Vector3(-10.2f,0,6.6f),new Vector3(-4.2f,0,8.0f),new Vector3(-.9f,0,8.0f),new Vector3(5.0f,0,8.0f),new Vector3(9.8f,0,6.6f),new Vector3(-10.1f,0,-7.5f),new Vector3(10.2f,0,-8.4f),new Vector3(10.5f,0,-1.6f)}:
 				new[]{new Vector3(-7,0,3.6f),new Vector3(-4,0,6.9f),new Vector3(0,0,7.1f),new Vector3(6.8f,0,7.5f),new Vector3(8,0,-3.7f),new Vector3(-7.2f,0,-3.2f),new Vector3(2.5f,0,3.7f)};
 			for(int k=0;k<treeSpots.Length;k++)
 			{
 				var p=treeSpots[k];p.y=SurfaceHeight(p.x,p.z,key)+.02f;
 				string source=FindModel("Nature",k%2==0?"Oak":"Birch","Tree");
-				if(Place(source,root,"Scenic tree "+k,p,3.6f+k%3*0.3f,k*38)!=null)continue;
-				float h=trees.Range(2.25f,3.0f);
+				if(Place(source,root,"Scenic tree "+k,p,4.0f+k%3*.55f,k*38)!=null)continue;
+				float h=trees.Range(2.55f,3.4f);
 				Vector3 trunk=p+new Vector3(0,h,0);
 				Branch(trees,p,trunk,0.17f,0.05f,12);
-				for(int i=0;i<5;i++)
+				for(int i=0;i<9;i++)
 				{
-					float t=i*2*Mathf.PI/5+k;
-					var tip=trunk+new Vector3(Mathf.Cos(t)*0.9f,trees.Range(0.0f,0.8f),Mathf.Sin(t)*0.9f);
+					float t=i*2*Mathf.PI/9+k;
+					var tip=trunk+new Vector3(Mathf.Cos(t)*1.12f,trees.Range(-.15f,.85f),Mathf.Sin(t)*1.12f);
 					Branch(trees,p+Vector3.up*h*0.56f,tip,0.075f,0.025f,12);
-					Crown(trees,tip,new Vector3(1.05f,0.85f,0.96f),4+i%4);
+					Crown(trees,tip,new Vector3(.69f,.57f,.66f),i%4==0?25:4+i%4);
+					for(int l=0;l<3;l++)Crown(trees,tip+new Vector3(trees.Range(-.42f,.42f),trees.Range(.1f,.45f),trees.Range(-.42f,.42f)),new Vector3(.38f,.29f,.36f),4+(i+l)%4);
 				}
-				Crown(trees,trunk+Vector3.up*0.85f,new Vector3(1.2f,0.95f,1.1f),5);
+				Crown(trees,trunk+Vector3.up*.92f,new Vector3(.92f,.65f,.88f),5);
 			}
 			trees.Save("Authored leafy canopy fallback",root,ArtRoot+"/"+key+"Trees.asset",palette);
 			for(int i=0;i<2700;i++)
 			{
-				float x=grass.Range(-10,10),z=grass.Range(-7,9);
-				if(yard&&((x>-5.4f&&x<.1f&&z>-3&&z<0)||(x>2&&x<5.6f&&z>-1.6f&&z<2.1f)||(x>-1&&x<1)))continue;
+				float x=grass.Range(-11,11),z=grass.Range(-9.2f,9.0f);
+				if(yard&&!YardGrassAllowed(x,z))continue;
 				if(!yard&&Mathf.Abs(x)<6.8f&&z>-3.2f&&z<0)continue;
 				if(key=="Terraces"&&z>3.9f&&z<6.8f)continue;
 				float h=grass.Range(0.12f,0.29f),w=grass.Range(0.035f,0.075f);
@@ -192,7 +200,7 @@ namespace DagestanValley.EditorTools
 				}
 			}
 			grass.Save("Meadow grass tufts",root,ArtRoot+"/"+key+"Grass.asset",palette);
-			if(yard) GroundVillage(root);
+			if(yard){GroundVillage(root);DressValleySlopes(root);}
 		}
 
 		private static CropPlot ClonePlot(CropPlot template,Transform parent,ZoneId zone,int index,Vector3 position)
@@ -402,6 +410,8 @@ namespace DagestanValley.EditorTools
 			var original=Object.FindObjectOfType<FarmHUD>(true);
 			var canvas=original!=null?original.GetComponent<Canvas>():Object.FindObjectOfType<Canvas>(true);
 			if(canvas==null)throw new InvalidOperationException("Missing original Canvas.");
+			var scaler=canvas.GetComponent<CanvasScaler>();
+			if(scaler!=null){scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1920,1080);scaler.screenMatchMode=CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;scaler.matchWidthOrHeight=.5f;}
 			var originalText=canvas.GetComponentsInChildren<TMP_Text>(true).FirstOrDefault(t=>t.font!=null);
 			font=originalText!=null?originalText.font:TMP_Settings.defaultFontAsset;
 			rounded=RoundedSprite();
@@ -410,7 +420,7 @@ namespace DagestanValley.EditorTools
 			if(existing!=null)Object.DestroyImmediate(existing.gameObject);
 			foreach(Transform child in canvas.transform)child.gameObject.SetActive(false);
 			var root=Rect("Valley HUD",canvas.transform,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
-			var quest=Rect("Objective",root,new Vector2(0,1),new Vector2(0,1),new Vector2(355,-57),new Vector2(670,82));Plate(quest,Cream,false);
+			var quest=Rect("Objective",root,new Vector2(0,1),new Vector2(0,1),new Vector2(385,-57),new Vector2(730,82));Plate(quest,Cream,false);
 			var questLabel=Label("Quest",quest,Vector2.zero,Vector2.one,new Vector2(32,0),new Vector2(-64,0),"Задание",30,Ink);questLabel.fontStyle=FontStyles.Bold;
 			ReferenceIcon(quest,"Tasks",new Vector2(0,.5f),new Vector2(35,0),new Vector2(58,58));
 			var coins=Rect("Coins",root,new Vector2(1,1),new Vector2(1,1),new Vector2(-220,-55),new Vector2(210,74));Plate(coins,new Color32(114,79,44,255),false);
@@ -418,7 +428,8 @@ namespace DagestanValley.EditorTools
 			ReferenceIcon(coins,"Coin",new Vector2(0,.5f),new Vector2(31,0),new Vector2(52,52));
 			var pause=GraphicButton("Pause",root,Vector2.one,new Vector2(-58,-53),new Vector2(86,86),"Pause");
 			var zoneLabel=Label("Location",root,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-110),new Vector2(500,42),"Горный двор",28,Cream);
-			var notice=Rect("Notice",root,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,126),new Vector2(740,50));Plate(notice,new Color32(58,62,43,225),false);
+			zoneLabel.gameObject.SetActive(false);
+			var notice=Rect("Notice",root,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,165),new Vector2(740,50));Plate(notice,new Color32(58,62,43,225),false);
 			var noticeLabel=Label("Notice text",notice,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,"",25,Cream);
 			Button Nav(string name,int i)
 			{
@@ -427,10 +438,8 @@ namespace DagestanValley.EditorTools
 			var map=IconButton(root,"Карта","Map",0);
 			var shopButton=IconButton(root,"Лавка","Shop",1);
 			var tasks=IconButton(root,"Задания","Tasks",2);
-			var orders=GraphicButton("Orders",root,Vector2.zero,new Vector2(65,84),new Vector2(105,105),"Tasks");
-			Label("Caption",orders.transform,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,-16),new Vector2(130,30),"Заказы",21,Cream);
-			var stock=GraphicButton("Stock",root,Vector2.zero,new Vector2(188,84),new Vector2(105,105),"Stock");
-			Label("Caption",stock.transform,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,-16),new Vector2(130,30),"Склад",21,Cream);
+			var orders=NavigationButton(root,"Заказы","Tasks",Vector2.zero,new Vector2(82,91));
+			var stock=NavigationButton(root,"Склад","Stock",Vector2.zero,new Vector2(221,91));
 			var panel=Modal("Context window",root,new Vector2(1080,760));
 			var header=Rect("Dark wood header",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-44),new Vector2(-18,70));Plate(header,new Color32(99,64,43,255),false);
 			var title=Label("Title",header,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-100,0),"",36,Cream);title.fontStyle=FontStyles.Bold;

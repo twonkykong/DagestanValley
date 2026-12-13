@@ -18,10 +18,13 @@ namespace DagestanValley.EditorTools
 			string path="Assets/UI/ValleySkin/"+key+".png";
 			var importer=AssetImporter.GetAtPath(path) as TextureImporter;
 			if(importer==null)return null;
-			if(importer.textureType!=TextureImporterType.Sprite||importer.spriteImportMode!=SpriteImportMode.Single)
+			var settings=new TextureImporterSettings();importer.ReadTextureSettings(settings);
+			if(importer.textureType!=TextureImporterType.Sprite||importer.spriteImportMode!=SpriteImportMode.Single||importer.mipmapEnabled||importer.wrapMode!=TextureWrapMode.Clamp||settings.spriteMeshType!=SpriteMeshType.FullRect)
 			{
 				importer.textureType=TextureImporterType.Sprite;
-				importer.spriteImportMode=SpriteImportMode.Single;
+				settings.spriteMeshType=SpriteMeshType.FullRect;importer.SetTextureSettings(settings);
+				importer.textureType=TextureImporterType.Sprite;importer.spriteImportMode=SpriteImportMode.Single;
+				importer.wrapMode=TextureWrapMode.Clamp;importer.filterMode=FilterMode.Bilinear;
 				importer.alphaIsTransparency=true;
 				importer.mipmapEnabled=false;
 				importer.textureCompression=TextureImporterCompression.Uncompressed;
@@ -37,11 +40,18 @@ namespace DagestanValley.EditorTools
 		}
 		private static Button IconButton(Transform parent,string title,string key,int index)
 		{
-			var r=Rect(title,parent,new Vector2(1,0),new Vector2(1,0),new Vector2(-75-index*128,85),new Vector2(110,110));
-			var im=r.gameObject.AddComponent<Image>();im.sprite=ReferenceSprite(key);im.preserveAspect=true;
-			if(im.sprite==null){im.sprite=rounded;im.color=Cream;Label("Label",r,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,title,26,Ink);}
-			Label("Caption",r,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,-17),new Vector2(136,31),title,21,Cream);
-			var b=r.gameObject.AddComponent<Button>();b.targetGraphic=im;
+			return NavigationButton(parent,title,key,new Vector2(1,0),new Vector2(-82-index*139,91));
+		}
+
+		private static Button NavigationButton(Transform parent,string title,string key,Vector2 anchor,Vector2 pos)
+		{
+			var r=Rect(title,parent,anchor,anchor,pos,new Vector2(124,126));
+			var backing=r.gameObject.AddComponent<Image>();backing.sprite=ReferenceSprite("Hud")??rounded;
+			backing.type=Image.Type.Sliced;backing.color=Color.white;
+			ReferenceIcon(r,key,new Vector2(.5f,.5f),new Vector2(0,12),new Vector2(94,94));
+			var label=Label("Caption",r,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(0,-43),new Vector2(120,30),title,21,Ink);
+			label.fontStyle=FontStyles.Bold;
+			var b=r.gameObject.AddComponent<Button>();b.targetGraphic=backing;
 			var colors=b.colors;colors.highlightedColor=new Color(1,.96f,.82f);colors.pressedColor=new Color(.83f,.76f,.63f);b.colors=colors;
 			return b;
 		}
@@ -50,11 +60,11 @@ namespace DagestanValley.EditorTools
 		{
 			var main=parent.Find("Aul stone house");if(main==null)return;
 			var foundations=new DagestanLandscapeMesh(palette.Length,647);
-			var sites=new[]{new Vector3(-14,0,18),new Vector3(-10,0,22),new Vector3(-19,0,23),
+			var sites=new[]{new Vector3(-15,0,20),new Vector3(-10,0,22),new Vector3(-20,0,24),
 				new Vector3(-15,0,27),new Vector3(-6,0,26),new Vector3(16,0,24),new Vector3(20,0,28)};
 			for(int i=0;i<sites.Length;i++)
 			{
-				Vector3 p=sites[i];float scale=.54f+i%3*.08f;
+				Vector3 p=sites[i];float scale=.52f+i%3*.08f;
 				float low=float.MaxValue,high=float.MinValue;
 				foreach(float dx in new[]{-2.85f,0,2.85f})
 				foreach(float dz in new[]{-2f,0,2f})
@@ -64,7 +74,9 @@ namespace DagestanValley.EditorTools
 				}
 				p.y=high+.04f;
 				var house=Object.Instantiate(main.gameObject,parent);house.name="Grounded distant aul "+i;
-				house.transform.localPosition=p;house.transform.localScale=Vector3.one*scale;house.transform.localRotation=Quaternion.identity;
+				house.transform.localPosition=p;house.transform.localScale=new Vector3(1.10f,.84f,1.04f)*scale;
+				// Distant silhouettes use only the structural meshes, not porch props.
+				foreach(Transform child in house.transform)if(child.name!="Masonry and parapet"&&child.name!="Recessed timber door and windows")child.gameObject.SetActive(false);house.transform.localRotation=Quaternion.identity;
 				float h=Mathf.Max(.25f,high-low+.25f);
 				foundations.Stone(new Vector3(p.x,high-h*.5f,p.z),new Vector3(5.65f*scale,h,3.95f*scale),0,2,.09f);
 			}
@@ -98,7 +110,7 @@ namespace DagestanValley.EditorTools
 			for(int i=0;i<12;i++)Crown(vines,new Vector3(1.7f+vines.Range(-.15f,.15f),2.6f-i*.13f,-3.03f),new Vector3(.23f,.22f,.22f),4+i%4);
 			vines.Save("Grapevine over porch",house,ArtRoot+"/PorchVines.asset",palette);
 			HangCarpet(house,"Wall carpet",new Vector3(-1.9f,1.65f,-1.98f),.88f,1.42f);
-			HangCarpet(art,"Courtyard carpet",new Vector3(-5.3f,.62f,-6.99f),.95f,1.12f);
+			HangCarpet(art,"Courtyard carpet",new Vector3(-6.4f,.55f,-9.98f),.95f,1.12f);
 			Place(FindModel("Props","Jug","Vase","Pot"),house,"Clay jug",new Vector3(.95f,0,-2.10f),.52f,15);
 			Place(FindModel("Props","Pot","Vase"),house,"Second clay jug",new Vector3(1.48f,0,-2.07f),.43f,-20);
 			var flowers=new DagestanLandscapeMesh(palette.Length,665);

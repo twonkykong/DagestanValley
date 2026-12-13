@@ -93,31 +93,30 @@ namespace DagestanValley.EditorTools
 			}
 		}
 
-		public void Ground(float minX, float maxX, float minZ, float maxZ, float spacing,
-			Func<float, float, float> height, Func<float, float, float, int> material)
+		public void Ground(float minX,float maxX,float minZ,float maxZ,float spacing,
+			Func<float,float,float> height,Func<float,float,float,int> material)
 		{
-			int nx = Mathf.CeilToInt((maxX - minX) / spacing);
-			int nz = Mathf.CeilToInt((maxZ - minZ) / spacing);
-			var points = new Vector3[nx + 1, nz + 1];
-			for (int z = 0; z <= nz; z++)
-			for (int x = 0; x <= nx; x++)
+			int nx=Mathf.CeilToInt((maxX-minX)/spacing),nz=Mathf.CeilToInt((maxZ-minZ)/spacing);
+			int start=vertices.Count;
+			for(int z=0;z<=nz;z++)
+			for(int x=0;x<=nx;x++)
 			{
-				float px = Mathf.Lerp(minX, maxX, x / (float)nx);
-				float pz = Mathf.Lerp(minZ, maxZ, z / (float)nz);
-				if (x > 0 && x < nx && z > 0 && z < nz)
+				float px=Mathf.Lerp(minX,maxX,x/(float)nx),pz=Mathf.Lerp(minZ,maxZ,z/(float)nz);
+				if(x>0&&x<nx&&z>0&&z<nz)
 				{
-					px += Range(-spacing * 0.18f, spacing * 0.18f);
-					pz += Range(-spacing * 0.18f, spacing * 0.18f);
+					px+=Range(-spacing*.12f,spacing*.12f);
+					pz+=Range(-spacing*.12f,spacing*.12f);
 				}
-				points[x, z] = new Vector3(px, height(px, pz), pz);
+				vertices.Add(new Vector3(px,height(px,pz),pz));
+				uv.Add(new Vector2(px,pz));
 			}
-			for (int z = 0; z < nz; z++)
-			for (int x = 0; x < nx; x++)
+			for(int z=0;z<nz;z++)
+			for(int x=0;x<nx;x++)
 			{
-				Vector3 a = points[x, z], b = points[x, z + 1], c = points[x + 1, z + 1], d = points[x + 1, z];
-				Vector3 mid = (a + b + c + d) * 0.25f;
-				int m = material(mid.x, mid.y, mid.z);
-				Triangle(a, b, c, m); Triangle(a, c, d, m);
+				int a=start+z*(nx+1)+x,b=a+nx+1,c=b+1,d=a+1;
+				var mid=(vertices[a]+vertices[b]+vertices[c]+vertices[d])*.25f;
+				var list=triangles[material(mid.x,mid.y,mid.z)];
+				list.Add(a);list.Add(b);list.Add(c);list.Add(a);list.Add(c);list.Add(d);
 			}
 		}
 

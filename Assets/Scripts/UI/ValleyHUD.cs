@@ -255,7 +255,39 @@ namespace DagestanValley.UI
 			}
 			for(int i=0;i<actions.Length;i++)
 				if(!actionUsed[i]){actions[i].gameObject.SetActive(false);handlers[i]=null;}
+			LayoutContext();
 		}
+		private void LayoutContext()
+		{
+			var window=panel.transform.Find("Context window") as RectTransform;
+			if(window==null)return;
+			bool compact=screen=="pause"||screen=="menu"||screen=="confirm"||screen=="credits"||screen=="final";
+			window.sizeDelta=compact?new Vector2(690,screen=="menu"?650:530):new Vector2(1080,760);
+			if(compact)
+			{
+				panelBody.rectTransform.anchoredPosition=new Vector2(0,-151);
+				panelBody.rectTransform.sizeDelta=new Vector2(-58,110);
+			}
+			int count=0;for(int i=0;i<actionUsed.Length;i++)if(actionUsed[i])count++;
+			int row=0;
+			for(int i=0;i<actions.Length;i++)
+			{
+				if(!actionUsed[i])continue;
+				var r=(RectTransform)actions[i].transform;
+				if(compact)
+				{
+					r.anchoredPosition=new Vector2(0,42+(count-1-row++)*69);
+					r.sizeDelta=new Vector2(500,59);
+				}
+				else
+				{
+					r.anchoredPosition=new Vector2(i%2==0?-220:220,300-i/2*72);
+					r.sizeDelta=new Vector2(420,62);
+					if(screen=="map"&&i==6)r.anchoredPosition=new Vector2(0,37);
+				}
+			}
+		}
+
 		private void StartMatch()
 		{
 			if(!game.CanMatch){Close();return;}
