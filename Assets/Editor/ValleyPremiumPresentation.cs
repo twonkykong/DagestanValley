@@ -73,18 +73,14 @@ namespace DagestanValley.EditorTools
 		private static Slider SettingSlider(Transform parent,Vector2 pos)
 		{
 			var root=Rect("Slider",parent,new Vector2(.5f,.5f),new Vector2(.5f,.5f),pos,new Vector2(420,60));
-			var touchArea=root.gameObject.AddComponent<Image>();touchArea.color=new Color(1,1,1,0);
-			var bg=Rect("Track",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(0,-38));
-			var bgImg=bg.gameObject.AddComponent<Image>();bgImg.sprite=rounded;bgImg.type=Image.Type.Sliced;bgImg.color=new Color32(210,190,154,255);
-			var fillArea=Rect("Fill area",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-30,-40));
-			var fill=Rect("Fill",fillArea,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
-			var fillImg=fill.gameObject.AddComponent<Image>();fillImg.sprite=rounded;fillImg.type=Image.Type.Sliced;fillImg.color=new Color32(114,161,70,255);fillImg.raycastTarget=false;
-			var handleArea=Rect("Handle area",root,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-30,0));
-			var handle=Rect("Handle",handleArea,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,new Vector2(42,42));
-			var handleImg=handle.gameObject.AddComponent<Image>();handleImg.sprite=SliderThumb();handleImg.preserveAspect=true;
-			var slider=root.gameObject.AddComponent<Slider>();slider.targetGraphic=handleImg;slider.fillRect=fill;slider.handleRect=handle;
-			slider.direction=Slider.Direction.LeftToRight;slider.minValue=0;slider.maxValue=1;slider.value=.8f;return slider;
+			var slider=root.gameObject.AddComponent<Slider>();
+			slider.minValue=0;
+			slider.maxValue=1;
+			slider.value=.8f;
+			PolishSlider(slider);
+			return slider;
 		}
+
 		private static ValleyCardViews BuildCardViews(RectTransform panel)
 		{
 			var v=panel.gameObject.AddComponent<ValleyCardViews>();

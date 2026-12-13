@@ -130,6 +130,7 @@ namespace DagestanValley.EditorTools
 			if(material.HasProperty("_FaceDilate"))material.SetFloat("_FaceDilate",dilate);
 			if(material.HasProperty("_OutlineColor"))material.SetColor("_OutlineColor",outline);
 			if(material.HasProperty("_OutlineWidth"))material.SetFloat("_OutlineWidth",width);
+			if(width>0)material.EnableKeyword("OUTLINE_ON");else material.DisableKeyword("OUTLINE_ON");
 			if(material.HasProperty("_OutlineSoftness"))material.SetFloat("_OutlineSoftness",.025f);
 			if(material.HasProperty("_UnderlayColor"))
 			{
@@ -148,6 +149,8 @@ namespace DagestanValley.EditorTools
 		private static void ApplyCartoonTypography(Transform root,ValleyHUD hud)
 		{
 			if(font==null||font.material==null)throw new InvalidOperationException("Missing cartoon font material.");
+			ApplyMenuLogo(root);
+			foreach(var slider in root.GetComponentsInChildren<Slider>(true))PolishSlider(slider);
 			var brown=new Color32(91,51,29,255);
 			var warmEdge=new Color32(255,236,190,255);
 			var shadow=new Color32(63,32,17,150);
@@ -174,21 +177,11 @@ namespace DagestanValley.EditorTools
 				bool isButton=text.GetComponentInParent<Button>(true)!=null&&!caption&&name=="Label";
 				bool counter=name=="Coins"||name=="Quantity"||name=="Gain"||name=="Reward"||name=="Price"||name=="Have / need";
 				bool small=name=="Chapter counter"||name=="Quest ID"||name=="Status"||name=="State"||name=="Quest description";
-				bool light=text.color.grayscale>.60f;
+				bool light=ResolveTextContrast(text);
 
 				text.font=font;
 				// Avoid artificially doubling the already bold TTF weight.
 				if(actualCartoon)text.fontStyle &= ~FontStyles.Bold;
-				if(logo)
-				{
-					text.color=new Color32(255,216,126,255);
-					light=true;
-				}
-				if(name=="Coins")
-				{
-					text.color=new Color32(255,244,207,255);
-					light=true;
-				}
 				Material preset=heading||counter?(light?headingLight:headingDark):
 					isButton||caption?(light?buttonLight:buttonDark):
 					small?(light?smallLight:smallDark):(light?bodyLight:bodyDark);
