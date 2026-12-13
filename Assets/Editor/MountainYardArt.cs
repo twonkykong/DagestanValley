@@ -75,6 +75,7 @@ namespace DagestanValley.EditorTools
 				}
 
 				foreach (var plot in plots) DecoratePlot(plot);
+				DecoratePen(pen);
 				DecorateChicken(pen);
 				DecorateWell(world.transform);
 				ConfigureCamera(camera);
@@ -116,23 +117,32 @@ namespace DagestanValley.EditorTools
 			const string rendererPath = "Assets/Settings/ValleyRenderer.asset";
 			const string pipelinePath = "Assets/Settings/ValleyURP.asset";
 			var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(rendererPath);
-			if (renderer == null)
-			{
-				renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
-				AssetDatabase.CreateAsset(renderer, rendererPath);
-			}
 			var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(pipelinePath);
 			if (pipeline == null)
 			{
-				pipeline = ScriptableObject.CreateInstance<UniversalRenderPipelineAsset>();
-				var so = new SerializedObject(pipeline);
-				var list = so.FindProperty("m_RendererDataList");
-				if (list == null) throw new InvalidOperationException("URP renderer list unavailable.");
-				list.arraySize = 1;
-				list.GetArrayElementAtIndex(0).objectReferenceValue = renderer;
-				var index = so.FindProperty("m_DefaultRendererIndex");
-				if (index != null) index.intValue = 0;
-				so.ApplyModifiedPropertiesWithoutUndo();
+				// Use the package's own editor creation functions, which also load
+				// URP's internal shader/texture resources.
+				if (renderer != null)
+				{
+					pipeline = UniversalRenderPipelineAsset.Create(renderer);
+				}
+				else
+				{
+					const string builtinPath = "Assets/UniversalRenderer.asset";
+					var existing = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(builtinPath);
+					if (existing != null)
+					{
+						pipeline = UniversalRenderPipelineAsset.Create(existing);
+					}
+					else
+					{
+						pipeline = UniversalRenderPipelineAsset.Create();
+						renderer = pipeline.LoadBuiltinRendererData() as UniversalRendererData;
+						if (renderer == null) throw new InvalidOperationException("URP failed to create renderer.");
+						string error = AssetDatabase.MoveAsset(builtinPath, rendererPath);
+						if (!string.IsNullOrEmpty(error)) throw new InvalidOperationException(error);
+					}
+				}
 				AssetDatabase.CreateAsset(pipeline, pipelinePath);
 			}
 			var settings = new SerializedObject(pipeline);
@@ -166,7 +176,7 @@ namespace DagestanValley.EditorTools
 		}
 		private static void SetInt(SerializedObject obj, string name, int value)
 		{
-			var p = obj.FindProperty(name); if (p != null && p.propertyType == SerializedPropertyType.Integer) p.intValue = value;
+			var p = obj.FindProperty(name); if (p != null && (p.propertyType == SerializedPropertyType.Integer || p.propertyType == SerializedPropertyType.Enum)) p.intValue = value;
 		}
 		private static void SetBool(SerializedObject obj, string name, bool value)
 		{
@@ -232,11 +242,11 @@ namespace DagestanValley.EditorTools
 			float ridgeZ = 27f + 5.5f * Mathf.Sin(x * 0.071f) + 2.5f * Mathf.Sin(x * 0.20f);
 			float profile = Mathf.Exp(-Mathf.Pow((z - ridgeZ) / 15f, 2));
 			float jagged = Mathf.Abs(Noise(x, z, 0.045f) * 2f - 1f);
-			float peaks = 9f + 19f * Noise(x, z, 0.033f, 3f) + 7f * jagged;
+			float peaks = 6f + 12f * Noise(x, z, 0.033f, 3f) + 5f * jagged;
 			float distant = Mathf.Exp(-Mathf.Pow((z - 64f - 6f * Mathf.Sin(x * 0.048f)) / 19f, 2));
-			float farPeaks = 11f + 24f * Noise(x, z, 0.028f, 13f);
+			float farPeaks = 14f + 15f * Noise(x, z, 0.028f, 13f);
 			float transition = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(12f, 25f, z));
-			return -4.7f + transition * Mathf.Max(profile * peaks, distant * farPeaks)
+			return -4.7f - Mathf.Max(0f, z - 15f) * 0.90f + transition * Mathf.Max(profile * peaks, distant * farPeaks)
 				+ transition * ((Noise(x, z, 0.14f) - 0.5f) * 3.2f + (Noise(x, z, 0.37f) - 0.5f) * 0.7f);
 		}
 
@@ -510,6 +520,64 @@ namespace DagestanValley.EditorTools
 			if (paths.Any(p => p == null)) report.Add(plot.Id + ": one or more wheat stage models not matched; original stage retained.");
 		}
 
+		private static void DecoratePen(AnimalPen pen)
+		{
+			var root = pen.transform;
+			var old = root.Find("Detailed coop and enclosure");
+			if (old != null) Object.DestroyImmediate(old.gameObject);
+			var mesh = new DagestanLandscapeMesh(palette.Length, 411);
+			// Picket enclosure, two horizontal rails, vertical posts and a
+			// sheltered wooden coop with a pitched roof. Combined mesh.
+			for (int side=0; side<4; side++)
+			{
+				bool alongX = side < 2;
+				float fixedAxis = side%2==0 ? -1.5f : 1.5f;
+				for (int i=0; i<9; i++)
+				{
+					float t = -1.55f + i*0.3875f;
+					var p = alongX ? new Vector3(t,0.42f,fixedAxis) :
+						new Vector3(fixedAxis,0.42f,t);
+					mesh.Stone(p,new Vector3(0.13f,0.84f,0.13f),0,i%3==0?13:12,0.025f);
+				}
+				for (int i=0; i<2; i++)
+				{
+					var p = alongX ? new Vector3(0,0.26f+i*0.35f,fixedAxis) :
+						new Vector3(fixedAxis,0.26f+i*0.35f,0);
+					mesh.Stone(p, new Vector3(3.2f,0.10f,0.10f),alongX?0:90,13,0.02f);
+				}
+			}
+			// Coop is behind the walking area, so the existing animal bounds stay clear.
+			float cx=0.0f, cz=2.25f;
+			mesh.Wall(new Vector3(-1.0f,0,cz-0.65f),new Vector3(1.0f,0,cz-0.65f),0,0.30f,0.26f,0);
+			for (int i=0; i<10; i++)
+			{
+				float x = -0.9f + i*0.2f;
+				if (i<3 || i>6)
+					mesh.Stone(new Vector3(x,0.79f,cz-0.65f),new Vector3(0.19f,0.98f,0.11f),0,i%2==0?12:13,0.015f);
+				mesh.Stone(new Vector3(x,0.79f,cz+0.65f),new Vector3(0.19f,0.98f,0.11f),0,i%2==0?12:13,0.015f);
+			}
+			foreach (float x in new[]{-1.0f,1.0f})
+			for (int i=0;i<7;i++)
+				mesh.Stone(new Vector3(x,0.79f,cz-0.6f+i*0.2f),new Vector3(0.11f,0.98f,0.19f),0,i%2==0?12:13,0.015f);
+			mesh.Stone(new Vector3(cx,1.22f,cz-0.66f),new Vector3(2.1f,0.15f,0.18f),0,12,0.025f);
+			// Each roof strip is an actual sloped quad with visible seams.
+			for (int i=0;i<12;i++)
+			{
+				float x0=-1.24f+i*0.205f, x1=x0+0.195f;
+				Vector3 ridgeA=new Vector3(x0,1.93f,cz),ridgeB=new Vector3(x1,1.93f,cz);
+				Vector3 frontA=new Vector3(x0,1.34f,cz-0.91f),frontB=new Vector3(x1,1.34f,cz-0.91f);
+				Vector3 backA=new Vector3(x0,1.34f,cz+0.91f),backB=new Vector3(x1,1.34f,cz+0.91f);
+				int m=i%3==0?12:13;
+				mesh.Triangle(frontA,ridgeA,ridgeB,m);mesh.Triangle(frontA,ridgeB,frontB,m);
+				mesh.Triangle(ridgeA,backA,backB,m);mesh.Triangle(ridgeA,backB,ridgeB,m);
+			}
+			mesh.Stone(new Vector3(0,1.96f,cz),new Vector3(2.52f,0.09f,0.15f),0,12,0.02f);
+			mesh.Save("Detailed coop and enclosure",root,ArtRoot+"/ChickenCoop.asset",palette);
+			foreach (Transform child in root)
+				if (child.name=="Fence") child.gameObject.SetActive(false);
+			report.Add("Chicken enclosure and shelter replaced by combined authored timber/masonry mesh.");
+		}
+
 		private static void DecorateChicken(AnimalPen pen)
 		{
 			var serialized = new SerializedObject(pen);
@@ -611,9 +679,9 @@ namespace DagestanValley.EditorTools
 		private static void ConfigureCamera(Camera camera)
 		{
 			camera.orthographic=true;
-			camera.orthographicSize=11.2f;
-			camera.transform.position=new Vector3(12.5f,19f,-24f);
-			camera.transform.LookAt(new Vector3(0,0.25f,1.5f));
+			camera.orthographicSize=12.6f;
+			camera.transform.position=new Vector3(11.5f,22f,-24f);
+			camera.transform.LookAt(new Vector3(0,0.25f,2.5f));
 			camera.farClipPlane=220;
 			camera.clearFlags=CameraClearFlags.SolidColor;
 			camera.backgroundColor=new Color(0.65f,0.76f,0.80f);
