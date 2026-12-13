@@ -225,7 +225,8 @@ namespace DagestanValley.EditorTools
 				for(int row=0;row<3;row++)for(int col=0;col<4-row;col++)
 				{
 					float x=center.x+(col-(3-row)*.5f)*.49f,y=.24f+row*.43f;
-					var a=new Vector3(x,y,center.z-1),b=new Vector3(x,y,center.z+1);
+					Vector3 a = new Vector3(x, y, center.z - 1);
+					Vector3 b = new Vector3(x, y, center.z + 1);
 					Profile(mesh,new[]{a,b},new[]{new Vector2(.245f,.245f),new Vector2(.245f,.245f)},12,12);
 					Profile(mesh,new[]{a-Vector3.forward*.008f,a-Vector3.forward*.016f},new[]{new Vector2(.20f,.20f),new Vector2(.20f,.20f)},27,12);
 				}
