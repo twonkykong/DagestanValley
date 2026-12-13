@@ -62,6 +62,7 @@ namespace DagestanValley.EditorTools
 
 				CreateLandscape(art);
 				CreateHouse(art);
+				ReferenceDetails(art);
 				CreatePathsAndTerraces(art);
 				PopulateNature(art);
 				CreateProps(art);
@@ -221,7 +222,13 @@ namespace DagestanValley.EditorTools
 				MaterialAsset("Window Shadow", "353A34"),
 				MaterialAsset("Garden Soil", "76533B"),
 				MaterialAsset("Water Turquoise", "568B8E", 0.65f),
-				MaterialAsset("Berry Crimson", "9C4148")
+				MaterialAsset("Berry Crimson", "9C4148"),
+				MaterialAsset("Ivory feathers", "F0E2CB"),
+				MaterialAsset("Feather shadow", "C9B89B"),
+				MaterialAsset("Comb red", "B83C30"),
+				MaterialAsset("Beak and toes", "D39439"),
+				MaterialAsset("Dark eye", "332923"),
+				MaterialAsset("Wildflowers", "EDC668")
 			};
 		}
 
@@ -230,42 +237,47 @@ namespace DagestanValley.EditorTools
 			return Mathf.PerlinNoise(x * frequency + 35.17f + shift, z * frequency + 21.3f);
 		}
 
-		private static float NearHeight(float x, float z)
+		private static float NearHeight(float x,float z)
 		{
-			// Level gameplay terrace, softly descending edges into a broad valley.
-			float edge = Mathf.Max(Mathf.Abs(x) - 11.6f, Mathf.Abs(z + 0.5f) - 10.8f);
-			float slope = Mathf.Clamp01(edge / 8f);
-			return -0.035f - slope * (2.1f + 2.6f * Noise(x, z, 0.11f))
-				+ slope * (Noise(x, z, 0.48f) - 0.5f) * 0.6f;
+			float edge=Mathf.Max(Mathf.Abs(x)-10.7f,Mathf.Abs(z+.5f)-9.8f);
+			float slope=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,9,edge));
+			return -.045f-slope*(1.9f+3.1f*Noise(x,z,.095f))+slope*(Noise(x,z,.44f)-.5f)*.45f;
 		}
 
-		private static float MountainHeight(float x, float z)
+		private static float MountainHeight(float x,float z)
 		{
-			float ridgeZ = 27f + 5.5f * Mathf.Sin(x * 0.071f) + 2.5f * Mathf.Sin(x * 0.20f);
-			float profile = Mathf.Exp(-Mathf.Pow((z - ridgeZ) / 15f, 2));
-			float jagged = Mathf.Abs(Noise(x, z, 0.045f) * 2f - 1f);
-			float peaks = 6f + 12f * Noise(x, z, 0.033f, 3f) + 5f * jagged;
-			float distant = Mathf.Exp(-Mathf.Pow((z - 64f - 6f * Mathf.Sin(x * 0.048f)) / 19f, 2));
-			float farPeaks = 14f + 15f * Noise(x, z, 0.028f, 13f);
-			float transition = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(12f, 25f, z));
-			return -4.7f - Mathf.Max(0f, z - 15f) * 0.90f + transition * Mathf.Max(profile * peaks, distant * farPeaks)
-				+ transition * ((Noise(x, z, 0.14f) - 0.5f) * 3.2f + (Noise(x, z, 0.37f) - 0.5f) * 0.7f);
+			float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(9.2f,23,z));
+			float center=4+5.5f*Mathf.Sin(z*.047f)+1.4f*Mathf.Sin(z*.16f);
+			float side=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.3f,22,Mathf.Abs(x-center)));
+			float ridge=2.2f+8.8f*Noise(x,z,.064f,7)+3.6f*Mathf.Abs(Noise(x,z,.13f,2)*2-1);
+			float far=3+10*Noise(x,z,.034f,12);
+			float relief=Mathf.Lerp(ridge,far,Mathf.SmoothStep(0,1,Mathf.InverseLerp(35,85,z)))*side;
+			return Mathf.Lerp(NearHeight(x,z),-.74f*Mathf.Max(0,z-8)-3.4f+relief+(Noise(x,z,.22f)-.5f)*1.6f*side,blend);
+		}
+
+		private static float SurfaceHeight(float x,float z,string key)
+		{
+			float h=z>9?MountainHeight(x,z):NearHeight(x,z);
+			if(key=="Terraces")h-=(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.9f,1.9f,Mathf.Abs(z-5.3f))))*.42f;
+			return h;
+		}
+
+		private static void ContinuousTerrain(Transform parent,string key)
+		{
+			var mesh=new DagestanLandscapeMesh(palette.Length,431+key.Length);
+			mesh.Ground(-112,112,-96,128,1.4f,(x,z)=>SurfaceHeight(x,z,key),(x,y,z)=>
+			{
+				if(z>49)return Noise(x,z,.055f)>.57f?11:10;
+				if(z>12&&(Mathf.Abs(MountainHeight(x+.8f,z)-MountainHeight(x-.8f,z))>.85f||Noise(x,z,.20f)>.72f))
+					return Noise(x,z,.09f)>.53f?8:9;
+				return 4+Mathf.Clamp(Mathf.FloorToInt(Noise(x,z,.10f)*4),0,3);
+			});
+			mesh.Save(key+" continuous mountain valley",parent,ArtRoot+"/"+key+"ContinuousTerrain.asset",palette);
 		}
 
 		private static void CreateLandscape(Transform parent)
 		{
-			var foreground = new DagestanLandscapeMesh(palette.Length, 431);
-			foreground.Ground(-24, 24, -23, 16, 0.55f, NearHeight,
-				(x, y, z) => y < -2.7f && Noise(x,z,0.2f) > 0.61f ? 8 :
-					4 + Mathf.Clamp(Mathf.FloorToInt(Noise(x,z,0.09f) * 4f),0,3));
-			foreground.Save("Terraced green valley", parent, ArtRoot + "/YardGround.asset", palette);
-
-			var mountains = new DagestanLandscapeMesh(palette.Length, 812);
-			mountains.Ground(-90, 90, 15, 105, 2.2f, MountainHeight,
-				(x, y, z) => z > 48 ? (y > 13 ? 11 : 10) :
-					y > 12 ? (Noise(x,z,0.13f) > 0.52f ? 8 : 9) :
-					4 + Mathf.Clamp(Mathf.FloorToInt(Noise(x,z,0.15f) * 4f),0,3));
-			mountains.Save("Caucasus ridge and distant range", parent, ArtRoot + "/MountainRanges.asset", palette);
+			ContinuousTerrain(parent,"Yard");
 
 			var terraces = new DagestanLandscapeMesh(palette.Length, 651);
 			terraces.Wall(new Vector3(-11,0,-9), new Vector3(11,0,-9), -1.35f, 1.35f, 0.65f, 0);
@@ -591,15 +603,24 @@ namespace DagestanValley.EditorTools
 			if(path==null)path=FindModel("Animals",animalName,animalName+"Animated");
 			if (path == null)
 			{
-				report.Add(animalName+" model unavailable: previous visuals retained; see asset report.");
+				if(pen.Id==DagestanValley.Core.AnimalId.Chicken) BuildHen(visual,wander);
+				else
+				{
+					foreach(Transform child in visual.transform)child.gameObject.SetActive(false);
+					if(wander!=null)wander.enabled=false;
+					report.Add(animalName+" model unavailable; old chicken placeholder hidden.");
+				}
 				return;
 			}
+			var fallback=visual.transform.Find("Authored hen");
+			if(fallback!=null)Object.DestroyImmediate(fallback.gameObject);
 			var previous = visual.transform.Find("Imported chicken");
 			if (previous != null) Object.DestroyImmediate(previous.gameObject);
 			var model = Place(path,visual.transform,"Imported chicken",Vector3.zero,pen.Id==DagestanValley.Core.AnimalId.Cow?1.55f:pen.Id==DagestanValley.Core.AnimalId.Sheep?1.0f:0.55f,0f);
 			if (model == null)
 			{
-				report.Add("Chicken model could not be instantiated: " + path);
+				report.Add("Animal import could not be instantiated: "+path);
+				if(pen.Id==DagestanValley.Core.AnimalId.Chicken)BuildHen(visual,wander);
 				return;
 			}
 			foreach (Transform child in visual.transform)
@@ -674,6 +695,7 @@ namespace DagestanValley.EditorTools
 			foreach (float x in new[]{-0.8f,0.8f})
 				mesh.Stone(new Vector3(x,1.04f,0),new Vector3(0.15f,2.02f,0.15f),0,12,0.03f);
 			mesh.Stone(new Vector3(0,1.96f,0),new Vector3(1.9f,0.18f,0.17f),0,13,0.03f);
+			WellRoof(mesh);
 			var replacement=mesh.Save("Masonry well",well,ArtRoot+"/Well.asset",palette);
 			foreach (Transform child in well)
 				if (child.gameObject!=replacement) child.gameObject.SetActive(false);
@@ -682,10 +704,10 @@ namespace DagestanValley.EditorTools
 		private static void ConfigureCamera(Camera camera)
 		{
 			camera.orthographic=true;
-			camera.orthographicSize=8.6f;
-			camera.transform.position=new Vector3(7f,15f,-23f);
-			camera.transform.LookAt(new Vector3(0,0.4f,2f));
-			camera.farClipPlane=220;
+			camera.orthographicSize=7.8f;
+			camera.transform.position=new Vector3(4.5f,16f,-20f);
+			camera.transform.LookAt(new Vector3(0,0.65f,2f));
+			camera.farClipPlane=112;
 			camera.clearFlags=CameraClearFlags.SolidColor;
 			camera.backgroundColor=new Color(0.65f,0.76f,0.80f);
 		}
@@ -698,7 +720,7 @@ namespace DagestanValley.EditorTools
 			light.type=LightType.Directional;
 			light.transform.rotation=Quaternion.Euler(42,-38,0);
 			light.color=new Color(1f,0.94f,0.85f);
-			light.intensity=0.82f;
+			light.intensity=1.02f;
 			light.shadows=LightShadows.Soft;
 			light.shadowStrength=0.78f;
 			RenderSettings.sun=light;
@@ -709,8 +731,8 @@ namespace DagestanValley.EditorTools
 			RenderSettings.fog=true;
 			RenderSettings.fogMode=FogMode.Linear;
 			RenderSettings.fogColor=new Color(0.65f,0.76f,0.80f);
-			RenderSettings.fogStartDistance=32f;
-			RenderSettings.fogEndDistance=130f;
+			RenderSettings.fogStartDistance=29f;
+			RenderSettings.fogEndDistance=105f;
 		}
 	}
 }

@@ -8,9 +8,9 @@ namespace DagestanValley.UI
 	public sealed class ValleyCamera : MonoBehaviour
 	{
 		[SerializeField] private GameManager game;
-		[SerializeField] private Vector3 offset=new Vector3(7,15,-23);
-		[SerializeField] private Vector3 lookOffset=new Vector3(0,0.4f,2);
-		[SerializeField] private float minZoom=6.5f,maxZoom=12f;
+		[SerializeField] private Vector3 offset=new Vector3(4.5f,16,-20);
+		[SerializeField] private Vector3 lookOffset=new Vector3(0,.65f,2);
+		[SerializeField] private float minZoom=6.5f,maxZoom=10.4f;
 		private Camera cam;
 		private Vector3 pan;
 		private Vector3 target;
@@ -31,7 +31,7 @@ namespace DagestanValley.UI
 			pan=Vector3.zero;
 			target=game.ZoneOrigin()+offset;
 			transform.rotation=Quaternion.LookRotation(lookOffset-offset,Vector3.up);
-			if(cam!=null) cam.orthographicSize=8.6f;
+			if(cam!=null) cam.orthographicSize=7.8f;
 		}
 		private bool OverUi(int id=-1) => EventSystem.current!=null &&
 			(id<0?EventSystem.current.IsPointerOverGameObject():EventSystem.current.IsPointerOverGameObject(id));
@@ -70,7 +70,7 @@ namespace DagestanValley.UI
 					pan+=new Vector3(x,0,z)*dt*5f;
 				}
 			}
-			pan.x=Mathf.Clamp(pan.x,-5.5f,5.5f);pan.z=Mathf.Clamp(pan.z,-4.5f,4.5f);
+			pan.x=Mathf.Clamp(pan.x,-3.6f,3.6f);pan.z=Mathf.Clamp(pan.z,-2.8f,2.8f);
 			target=game.ZoneOrigin()+offset+pan;
 			transform.position=Vector3.Lerp(transform.position,target,1-Mathf.Exp(-dt*12f));
 		}

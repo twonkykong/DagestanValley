@@ -83,7 +83,7 @@ namespace DagestanValley.EditorTools
 			if(!profile.TryGet<Tonemapping>(out var tone)){tone=profile.Add<Tonemapping>(true);AssetDatabase.AddObjectToAsset(tone,profile);}
 			tone.mode.Override(TonemappingMode.Neutral);
 			if(!profile.TryGet<ColorAdjustments>(out var color)){color=profile.Add<ColorAdjustments>(true);AssetDatabase.AddObjectToAsset(color,profile);}
-			color.postExposure.Override(-0.15f);color.contrast.Override(8f);color.saturation.Override(-6f);
+			color.postExposure.Override(-.12f);color.contrast.Override(12f);color.saturation.Override(7f);
 			if(!profile.TryGet<Vignette>(out var vignette)){vignette=profile.Add<Vignette>(true);AssetDatabase.AddObjectToAsset(vignette,profile);}
 			vignette.intensity.Override(0.12f);vignette.smoothness.Override(0.65f);
 			var existing=GameObject.Find("Valley Global Volume");
@@ -94,21 +94,14 @@ namespace DagestanValley.EditorTools
 
 		private static void BuildZoneGround(Transform root,string key)
 		{
-			var ground=new DagestanLandscapeMesh(palette.Length,100+key.Length);
-			ground.Ground(-13,13,-10,11,0.65f,(x,z)=>key=="Terraces"&&z>=3.9f&&z<=6.8f?-0.35f:-0.035f,(x,y,z)=>4+(int)(Noise(x,z,0.1f)*3));
-			ground.Save("Meadow terrace",root,ArtRoot+"/"+key+"Ground.asset",palette);
+			ContinuousTerrain(root,key);
 			var walls=new DagestanLandscapeMesh(palette.Length,210);
-			walls.Wall(new Vector3(-9,0,-7),new Vector3(9,0,-7),-0.8f,1.3f,0.5f,0);
-			walls.Wall(new Vector3(-9,0,-7),new Vector3(-9,0,8),-0.8f,1.3f,0.5f,0);
-			walls.Wall(new Vector3(9,0,-7),new Vector3(9,0,8),-0.8f,1.3f,0.5f,0);
+			walls.Wall(new Vector3(-9,0,-7),new Vector3(9,0,-7),-.8f,1.3f,.5f,0);
+			walls.Wall(new Vector3(-9,0,-7),new Vector3(-9,0,8),-.8f,1.3f,.5f,0);
+			walls.Wall(new Vector3(9,0,-7),new Vector3(9,0,8),-.8f,1.3f,.5f,0);
 			walls.Save("Terrace retaining walls",root,ArtRoot+"/"+key+"Walls.asset",palette);
-			var ridge=new DagestanLandscapeMesh(palette.Length,336);
-			ridge.Ground(-75,75,11,90,2.0f,MountainHeight,(x,y,z)=>z>38?10:(y>2?8:4));
-			ridge.Save("Mountain scenery",root,ArtRoot+"/"+key+"Ridge.asset",palette);
 		}
 
-		// Fallback trees are intentionally authored branched meshes, not primitive
-		// GameObjects. Imported CC0 trees are preferred whenever present.
 		private static void Branch(DagestanLandscapeMesh m,Vector3 a,Vector3 b,float ra,float rb,int mat)
 		{
 			Vector3 axis=(b-a).normalized;
@@ -152,7 +145,7 @@ namespace DagestanValley.EditorTools
 				new[]{new Vector3(-7,0,3.6f),new Vector3(-4,0,6.9f),new Vector3(0,0,7.1f),new Vector3(6.8f,0,7.5f),new Vector3(8,0,-3.7f),new Vector3(-7.2f,0,-3.2f),new Vector3(2.5f,0,3.7f)};
 			for(int k=0;k<treeSpots.Length;k++)
 			{
-				var p=treeSpots[k];
+				var p=treeSpots[k];p.y=SurfaceHeight(p.x,p.z,key)+.02f;
 				string source=FindModel("Nature",k%2==0?"Oak":"Birch","Tree");
 				if(Place(source,root,"Scenic tree "+k,p,3.6f+k%3*0.3f,k*38)!=null)continue;
 				float h=trees.Range(2.25f,3.0f);
@@ -168,38 +161,24 @@ namespace DagestanValley.EditorTools
 				Crown(trees,trunk+Vector3.up*0.85f,new Vector3(1.2f,0.95f,1.1f),5);
 			}
 			trees.Save("Authored leafy canopy fallback",root,ArtRoot+"/"+key+"Trees.asset",palette);
-			for(int i=0;i<1100;i++)
+			for(int i=0;i<2700;i++)
 			{
 				float x=grass.Range(-10,10),z=grass.Range(-7,9);
-				if(Mathf.Abs(x)<6.8f&&z>-5.5f&&z<5.7f)continue;
+				if(yard&&((x>-5.4f&&x<.1f&&z>-3&&z<0)||(x>2&&x<5.6f&&z>-1.6f&&z<2.1f)||(x>-1&&x<1)))continue;
+				if(!yard&&Mathf.Abs(x)<6.8f&&z>-3.2f&&z<0)continue;
 				if(key=="Terraces"&&z>3.9f&&z<6.8f)continue;
 				float h=grass.Range(0.12f,0.29f),w=grass.Range(0.035f,0.075f);
 				for(int b=0;b<3;b++)
 				{
 					float t=b*2.1f+i;Vector3 v=new Vector3(Mathf.Cos(t)*w,0,Mathf.Sin(t)*w);
-					Vector3 c=new Vector3(x,0.015f,z);
+					Vector3 c=new Vector3(x,SurfaceHeight(x,z,key)+.06f,z);
 					Vector3 tip=c+Vector3.up*h+v*1.5f;
 					int mat=4+i%4;
 					grass.Triangle(c-v,c+v,tip,mat);grass.Triangle(c+v,c-v,tip,mat);
 				}
 			}
 			grass.Save("Meadow grass tufts",root,ArtRoot+"/"+key+"Grass.asset",palette);
-			if(yard)
-			{
-				// Stone architecture echoes the aul on the opposite slope.
-				var main=root.Find("Aul stone house");
-				if(main!=null)
-				{
-					for(int i=0;i<5;i++)
-					{
-						var distant=Object.Instantiate(main.gameObject,root);
-						distant.name="Distant aul house "+i;
-						distant.transform.localPosition=new Vector3(-14+i*4.9f,1.2f+(i%2)*0.5f,13+i%2*1.7f);
-						distant.transform.localScale=Vector3.one*(0.62f+i%3*0.07f);
-						distant.transform.localRotation=Quaternion.Euler(0,-10+i*4,0);
-					}
-				}
-			}
+			if(yard) GroundVillage(root);
 		}
 
 		private static CropPlot ClonePlot(CropPlot template,Transform parent,ZoneId zone,int index,Vector3 position)
@@ -364,12 +343,15 @@ namespace DagestanValley.EditorTools
 		}
 		private static RectTransform Modal(string name,Transform root,Vector2 size)
 		{
-			var r=Rect(name,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,size);Plate(r,Cream);return r;
+			var overlay=Rect(name+" overlay",root,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
+			var shade=overlay.gameObject.AddComponent<Image>();shade.color=new Color(.11f,.075f,.04f,.48f);
+			var r=Rect(name,overlay,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,size);
+			Plate(r,new Color32(251,245,230,255));return r;
 		}
 		private static Sprite RoundedSprite()
 		{
 			const string dir="Assets/UI";Directory.CreateDirectory(dir);
-			const string path=dir+"/CreamPanel.png";
+			const string path=dir+"/ReferencePanelV2.png";
 			if(!File.Exists(path))
 			{
 				var tex=new Texture2D(96,96,TextureFormat.RGBA32,false);
@@ -377,7 +359,9 @@ namespace DagestanValley.EditorTools
 				{
 					float dx=Mathf.Max(0,Mathf.Abs(x-47.5f)-29),dy=Mathf.Max(0,Mathf.Abs(y-47.5f)-29);
 					float alpha=Mathf.Clamp01(18.5f-Mathf.Sqrt(dx*dx+dy*dy));
-					tex.SetPixel(x,y,new Color(1,1,1,alpha));
+					float rim=Mathf.Clamp01((18.5f-Mathf.Sqrt(dx*dx+dy*dy)-1.5f)/2.5f);
+					float v=Mathf.Lerp(.54f,1,rim);
+					tex.SetPixel(x,y,new Color(v,v*.98f,v*.93f,alpha));
 				}
 				tex.Apply();File.WriteAllBytes(path,tex.EncodeToPNG());Object.DestroyImmediate(tex);
 			}
@@ -405,7 +389,8 @@ namespace DagestanValley.EditorTools
 			foreach(Transform child in canvas.transform)child.gameObject.SetActive(false);
 			var root=Rect("Valley HUD",canvas.transform,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
 			var quest=Rect("Objective",root,new Vector2(0,1),new Vector2(0,1),new Vector2(355,-57),new Vector2(670,82));Plate(quest,Cream,false);
-			var questLabel=Label("Quest",quest,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,"Задание",29,Ink);
+			var questLabel=Label("Quest",quest,Vector2.zero,Vector2.one,new Vector2(32,0),new Vector2(-64,0),"Задание",30,Ink);questLabel.fontStyle=FontStyles.Bold;
+			ReferenceIcon(quest,"Tasks",new Vector2(0,.5f),new Vector2(35,0),new Vector2(58,58));
 			var coins=Rect("Coins",root,new Vector2(1,1),new Vector2(1,1),new Vector2(-220,-55),new Vector2(210,74));Plate(coins,new Color32(114,79,44,255),false);
 			var coinLabel=Label("Coins",coins,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero,"● 150",32,Cream);
 			var pause=UiButton("Pause",root,Vector2.one,Vector2.one,new Vector2(-64,-55),new Vector2(80,74),"Ⅱ",out _,new Color32(114,79,44,255));
@@ -416,9 +401,14 @@ namespace DagestanValley.EditorTools
 			{
 				return UiButton(name,root,new Vector2(1,0),new Vector2(1,0),new Vector2(-94-i*175,54),new Vector2(158,82),name,out _,new Color32(116,83,49,255));
 			}
-			var map=Nav("Карта",0);var shopButton=Nav("Лавка",1);var tasks=Nav("Задания",2);var orders=Nav("Заказы",3);var stock=Nav("Склад",4);
+			var map=IconButton(root,"Карта","Map",0);
+			var shopButton=IconButton(root,"Лавка","Shop",1);
+			var tasks=IconButton(root,"Задания","Tasks",2);
+			var orders=UiButton("Заказы",root,new Vector2(0,0),new Vector2(0,0),new Vector2(96,44),new Vector2(165,64),"Заказы",out _,new Color32(116,83,49,255));
+			var stock=UiButton("Склад",root,new Vector2(0,0),new Vector2(0,0),new Vector2(270,44),new Vector2(150,64),"Склад",out _,new Color32(116,83,49,255));
 			var panel=Modal("Context window",root,new Vector2(820,680));
-			var title=Label("Title",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-44),new Vector2(-110,70),"",38,Ink);
+			var header=Rect("Dark wood header",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-44),new Vector2(-18,70));Plate(header,new Color32(99,64,43,255),false);
+			var title=Label("Title",header,Vector2.zero,Vector2.one,Vector2.zero,new Vector2(-100,0),"",36,Cream);title.fontStyle=FontStyles.Bold;
 			var body=Label("Body",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-178),new Vector2(-55,194),"",28,Ink);
 			var close=UiButton("Close",panel,Vector2.one,Vector2.one,new Vector2(-40,-39),new Vector2(62,60),"×",out _,new Color32(145,84,53,255));
 			var actionButtons=new Object[7];var labels=new Object[7];
@@ -448,12 +438,12 @@ namespace DagestanValley.EditorTools
 			var hud=root.gameObject.AddComponent<ValleyHUD>();
 			SetRefs(hud,new Dictionary<string,Object>{
 				{"game",game},{"worldCamera",camera},{"safeArea",root},{"questLabel",questLabel},{"coinLabel",coinLabel},{"zoneLabel",zoneLabel},{"noticeLabel",noticeLabel},
-				{"tasksButton",tasks},{"shopButton",shopButton},{"mapButton",map},{"ordersButton",orders},{"stockButton",stock},{"pauseButton",pause},{"panel",panel.gameObject},
-				{"panelTitle",title},{"panelBody",body},{"closeButton",close},{"matchPanel",match.gameObject},{"reactionPanel",reaction.gameObject},{"miniLabel",miniLabel},{"reactionLabel",reactionLabel},
+				{"tasksButton",tasks},{"shopButton",shopButton},{"mapButton",map},{"ordersButton",orders},{"stockButton",stock},{"pauseButton",pause},{"panel",panel.parent.gameObject},
+				{"panelTitle",title},{"panelBody",body},{"closeButton",close},{"matchPanel",match.parent.gameObject},{"reactionPanel",reaction.parent.gameObject},{"miniLabel",miniLabel},{"reactionLabel",reactionLabel},
 				{"matchRetry",matchRetry},{"matchClose",matchClose},{"reactionStop",stop},{"reactionRetry",retry},{"reactionClose",reactionClose},
 				{"reactionTrack",track},{"reactionTarget",target},{"reactionMarker",marker}});
 			var so=new SerializedObject(hud);SetArray(so,"actions",actionButtons);SetArray(so,"actionLabels",labels);SetArray(so,"matchCells",matchCells);SetArray(so,"matchLabels",matchLabels);so.ApplyModifiedPropertiesWithoutUndo();
-			panel.gameObject.SetActive(false);match.gameObject.SetActive(false);reaction.gameObject.SetActive(false);
+			panel.parent.gameObject.SetActive(false);match.parent.gameObject.SetActive(false);reaction.parent.gameObject.SetActive(false);
 		}
 	}
 }
