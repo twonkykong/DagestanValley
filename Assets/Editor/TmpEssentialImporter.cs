@@ -1,7 +1,6 @@
 using System.IO;
 using TMPro;
 using UnityEditor;
-using UnityEditor.PackageManager;
 using UnityEngine;
 
 namespace DagestanValley.EditorTools
@@ -35,7 +34,7 @@ namespace DagestanValley.EditorTools
 		public static void ImportEssentials()
 		{
 			if (AssetDatabase.LoadAssetAtPath<TMP_Settings>(SettingsPath) != null) return;
-			var package = PackageInfo.FindForAssetPath("Packages/com.unity.textmeshpro");
+			var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.textmeshpro");
 			if (package == null)
 			{
 				Debug.LogWarning("TextMeshPro package is not resolved.");
