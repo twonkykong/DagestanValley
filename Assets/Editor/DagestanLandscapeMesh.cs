@@ -120,6 +120,32 @@ namespace DagestanValley.EditorTools
 			}
 		}
 
+		public void SmoothCrown(Vector3 center,Vector3 scale,int material)
+		{
+			const int segments=12,rings=6;
+			int start=vertices.Count;
+			vertices.Add(center+Vector3.up*scale.y);uv.Add(new Vector2(.5f,1));
+			for(int j=0;j<rings;j++)for(int i=0;i<segments;i++)
+			{
+				float phi=Mathf.PI*(j+1)/(rings+1),t=(i+j*.12f)*Mathf.PI*2/segments;
+				float jitter=Range(.90f,1.10f);
+				vertices.Add(center+Vector3.Scale(scale,new Vector3(Mathf.Sin(phi)*Mathf.Cos(t),Mathf.Cos(phi),Mathf.Sin(phi)*Mathf.Sin(t)))*jitter);
+				uv.Add(new Vector2(i/(float)segments,1-(j+1)/(float)(rings+1)));
+			}
+			int bottom=vertices.Count;vertices.Add(center-Vector3.up*scale.y);uv.Add(new Vector2(.5f,0));
+			var list=triangles[material];
+			for(int i=0;i<segments;i++)
+			{
+				int n=(i+1)%segments;list.Add(start);list.Add(start+1+n);list.Add(start+1+i);
+				for(int j=0;j<rings-1;j++)
+				{
+					int a=start+1+j*segments+i,b=start+1+j*segments+n,c=b+segments,d=a+segments;
+					list.Add(a);list.Add(b);list.Add(c);list.Add(a);list.Add(c);list.Add(d);
+				}
+				list.Add(bottom);list.Add(start+1+(rings-1)*segments+i);list.Add(start+1+(rings-1)*segments+n);
+			}
+		}
+
 		public GameObject Save(string name, Transform parent, string path, Material[] materials)
 		{
 			var mesh = new Mesh { name = name, indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
@@ -137,7 +163,11 @@ namespace DagestanValley.EditorTools
 			}
 			else
 			{
-				EditorUtility.CopySerialized(mesh, asset);
+				asset.Clear();
+				asset.indexFormat=mesh.indexFormat;
+				asset.SetVertices(vertices);asset.SetUVs(0,uv);asset.subMeshCount=triangles.Length;
+				for(int i=0;i<triangles.Length;i++)asset.SetTriangles(triangles[i],i,false);
+				asset.RecalculateNormals();asset.RecalculateBounds();EditorUtility.SetDirty(asset);
 				UnityEngine.Object.DestroyImmediate(mesh);
 			}
 			var obj = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));

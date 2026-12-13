@@ -71,10 +71,10 @@ namespace DagestanValley.EditorTools
 			var cam= camera.GetComponent<ValleyCamera>()??camera.gameObject.AddComponent<ValleyCamera>();
 			SetRefs(cam,new Dictionary<string,Object>{{"game",manager}});
 			var cameraSettings=new SerializedObject(cam);
-			cameraSettings.FindProperty("offset").vector3Value=new Vector3(3.2f,16.3f,-20.4f);
-			cameraSettings.FindProperty("lookOffset").vector3Value=new Vector3(0,.65f,1.2f);
-			cameraSettings.FindProperty("minZoom").floatValue=7;
-			cameraSettings.FindProperty("maxZoom").floatValue=10.8f;
+			cameraSettings.FindProperty("offset").vector3Value=new Vector3(2.2f,16.7f,-19.8f);
+			cameraSettings.FindProperty("lookOffset").vector3Value=new Vector3(0,.8f,2.4f);
+			cameraSettings.FindProperty("minZoom").floatValue=6.9f;
+			cameraSettings.FindProperty("maxZoom").floatValue=9.6f;
 			cameraSettings.ApplyModifiedPropertiesWithoutUndo();
 			BuildHud(manager,camera);
 			report.Add("Expanded scene: 3 zones, 8 plots, 3 animal pens, store buildings and scene-authored campaign HUD.");
@@ -138,26 +138,9 @@ namespace DagestanValley.EditorTools
 		}
 		private static void Crown(DagestanLandscapeMesh m,Vector3 center,Vector3 scale,int mat)
 		{
-			const int segments=9,rings=5;
-			var ring=new Vector3[rings,segments];
-			for(int j=0;j<rings;j++) for(int i=0;i<segments;i++)
-			{
-				float phi=Mathf.PI*(j+1)/(rings+1),t=(i+j*0.26f)*Mathf.PI*2/segments;
-				float jitter=m.Range(0.87f,1.12f);
-				ring[j,i]=center+Vector3.Scale(scale,new Vector3(Mathf.Sin(phi)*Mathf.Cos(t),Mathf.Cos(phi),Mathf.Sin(phi)*Mathf.Sin(t)))*jitter;
-			}
-			for(int i=0;i<segments;i++)
-			{
-				int n=(i+1)%segments;
-				m.Triangle(center+Vector3.up*scale.y,ring[0,n],ring[0,i],mat);
-				m.Triangle(center-Vector3.up*scale.y,ring[rings-1,i],ring[rings-1,n],mat);
-				for(int j=0;j<rings-1;j++)
-				{
-					m.Triangle(ring[j,i],ring[j,n],ring[j+1,n],mat);
-					m.Triangle(ring[j,i],ring[j+1,n],ring[j+1,i],mat);
-				}
-			}
+			m.SmoothCrown(center,scale,mat);
 		}
+
 		private static void DecorateLandscapeDetails(Transform root,string key,bool yard)
 		{
 			var trees=new DagestanLandscapeMesh(palette.Length,736+key.Length);
@@ -166,9 +149,9 @@ namespace DagestanValley.EditorTools
 				new[]{new Vector3(-7,0,3.6f),new Vector3(-4,0,6.9f),new Vector3(0,0,7.1f),new Vector3(6.8f,0,7.5f),new Vector3(8,0,-3.7f),new Vector3(-7.2f,0,-3.2f),new Vector3(2.5f,0,3.7f)};
 			for(int k=0;k<treeSpots.Length;k++)
 			{
-				var p=treeSpots[k];p.y=SurfaceHeight(p.x,p.z,key)+.02f;
+				var p=treeSpots[k];p.y=GroundSample(key,p.x,p.z)-.04f;
 				string source=FindModel("Nature",k%2==0?"Oak":"Birch","Tree");
-				if(Place(source,root,"Scenic tree "+k,p,4.0f+k%3*.55f,k*38)!=null)continue;
+				if(!yard&&Place(source,root,"Scenic tree "+k,p,4.0f+k%3*.55f,k*38)!=null)continue;
 				float h=trees.Range(2.55f,3.4f);
 				Vector3 trunk=p+new Vector3(0,h,0);
 				Branch(trees,p,trunk,0.17f,0.05f,12);
@@ -183,17 +166,17 @@ namespace DagestanValley.EditorTools
 				Crown(trees,trunk+Vector3.up*.92f,new Vector3(.92f,.65f,.88f),5);
 			}
 			trees.Save("Authored leafy canopy fallback",root,ArtRoot+"/"+key+"Trees.asset",palette);
-			for(int i=0;i<2700;i++)
+			for(int i=0;i<4800;i++)
 			{
 				float x=grass.Range(-11,11),z=grass.Range(-9.2f,9.0f);
 				if(yard&&!YardGrassAllowed(x,z))continue;
 				if(!yard&&Mathf.Abs(x)<6.8f&&z>-3.2f&&z<0)continue;
 				if(key=="Terraces"&&z>3.9f&&z<6.8f)continue;
-				float h=grass.Range(0.12f,0.29f),w=grass.Range(0.035f,0.075f);
+				float h=grass.Range(.09f,.23f),w=grass.Range(.022f,.055f);
 				for(int b=0;b<3;b++)
 				{
 					float t=b*2.1f+i;Vector3 v=new Vector3(Mathf.Cos(t)*w,0,Mathf.Sin(t)*w);
-					Vector3 c=new Vector3(x,SurfaceHeight(x,z,key)+.06f,z);
+					Vector3 c=new Vector3(x,GroundSample(key,x,z)+.018f,z);
 					Vector3 tip=c+Vector3.up*h+v*1.5f;
 					int mat=4+i%4;
 					grass.Triangle(c-v,c+v,tip,mat);grass.Triangle(c+v,c-v,tip,mat);
@@ -230,22 +213,32 @@ namespace DagestanValley.EditorTools
 					string source=FindModel("Crops",variant+(stage==2?"5":stage==1?"3":"1"),variant+(stage==2?"05":stage==1?"03":"01"),crop+(stage+1));
 					if(source==null&&crop=="Berry")source=FindModel("Nature","BerryBush","Bush");
 					int count=0;
-					for(int i=0;i<9;i++)
-						if(Place(source,group,crop+" plant "+i,new Vector3(-0.7f+i%3*0.7f,0.23f,-0.7f+i/3*0.7f),new[]{0.20f,0.40f,0.68f}[stage],i*32)!=null)count++;
+					int side=crop=="Wheat"?5:3;
+					for(int i=0;i<side*side;i++)
+					{
+						float step=1.50f/(side-1);
+						if(Place(source,group,crop+" plant "+i,new Vector3(-.75f+i%side*step,.23f,-.75f+i/side*step),
+							new[]{.20f,.43f,.78f}[stage],i*32)!=null)count++;
+					}
 					if(count==0)
 					{
 						var mesh=new DagestanLandscapeMesh(palette.Length,stage*19+crop.Length);
-						for(int i=0;i<9;i++)
+						for(int i=0;i<side*side;i++)
 						{
-							Vector3 p=new Vector3(-0.7f+i%3*0.7f,0.23f,-0.7f+i/3*0.7f);
-							float h=0.12f+stage*0.15f;
+							float step=1.50f/(side-1);
+							Vector3 p=new Vector3(-.75f+i%side*step,.23f,-.75f+i/side*step);
+							float h=.15f+stage*.22f+mesh.Range(-.035f,.055f);
 							if(crop=="Wheat")
 							{
 								for(int k=0;k<4;k++)
 								{
 									var top=p+new Vector3((k-1.5f)*0.045f,h+0.06f,0.025f*k);
-									Branch(mesh,p,top,0.012f,0.005f,5);
-									if(stage==2)Crown(mesh,top,new Vector3(0.032f,0.105f,0.032f),3);
+									Branch(mesh,p,top,.009f,.004f,stage==2?27:5);
+									if(stage==2)
+									{
+										for(int grain=0;grain<3;grain++)
+											Crown(mesh,top+Vector3.up*(grain*.044f),new Vector3(.024f,.035f,.025f),grain%2==0?27:23);
+									}
 								}
 							}
 							else
@@ -413,7 +406,7 @@ namespace DagestanValley.EditorTools
 			var scaler=canvas.GetComponent<CanvasScaler>();
 			if(scaler!=null){scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1920,1080);scaler.screenMatchMode=CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;scaler.matchWidthOrHeight=.5f;}
 			var originalText=canvas.GetComponentsInChildren<TMP_Text>(true).FirstOrDefault(t=>t.font!=null);
-			font=originalText!=null?originalText.font:TMP_Settings.defaultFontAsset;
+			font=EnsureValleyFont(originalText!=null?originalText.font:TMP_Settings.defaultFontAsset);
 			rounded=RoundedSprite();
 			if(original!=null)original.enabled=false;
 			var existing=canvas.transform.Find("Valley HUD");
@@ -478,7 +471,8 @@ namespace DagestanValley.EditorTools
 				{"panelTitle",title},{"panelBody",body},{"closeButton",close},{"matchPanel",match.parent.gameObject},{"reactionPanel",reaction.parent.gameObject},{"miniLabel",miniLabel},{"reactionLabel",reactionLabel},
 				{"matchRetry",matchRetry},{"matchClose",matchClose},{"reactionStop",stop},{"reactionRetry",retry},{"reactionClose",reactionClose},
 				{"reactionTrack",track},{"reactionTarget",target},{"reactionMarker",marker}});
-			var so=new SerializedObject(hud);SetArray(so,"actions",actionButtons);SetArray(so,"actionLabels",labels);SetArray(so,"matchCells",matchCells);SetArray(so,"matchLabels",matchLabels);SetArray(so,"matchIcons",matchIcons);SetArray(so,"matchSprites",new Object[]{ReferenceSprite("Carrot"),ReferenceSprite("Berry"),ReferenceSprite("Wheat"),ReferenceSprite("Leaf")});
+			var so=new SerializedObject(hud);SetArray(so,"actions",actionButtons);SetArray(so,"actionLabels",labels);SetArray(so,"matchCells",matchCells);so.FindProperty("secondaryActionSprite").objectReferenceValue=rounded;
+			SetArray(so,"matchLabels",matchLabels);SetArray(so,"matchIcons",matchIcons);SetArray(so,"matchSprites",new Object[]{ReferenceSprite("Carrot"),ReferenceSprite("Berry"),ReferenceSprite("Wheat"),ReferenceSprite("Leaf")});
 			so.FindProperty("cards").objectReferenceValue=BuildCardViews(panel);so.ApplyModifiedPropertiesWithoutUndo();
 			panel.parent.gameObject.SetActive(false);match.parent.gameObject.SetActive(false);reaction.parent.gameObject.SetActive(false);
 		}

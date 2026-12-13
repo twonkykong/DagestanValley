@@ -99,16 +99,28 @@ namespace DagestanValley.EditorTools
 			}
 			var shop=CardGroup("Shop cards",panel);
 			var shopTitles=new Object[6];var shopPrices=new Object[6];var shopStatus=new Object[6];var shopBuy=new Object[6];
+			var shopCards=new Object[6];var shopTabs=new Object[3];
+			string[] categories={"Постройки","Животные","Улучшения"};
+			for(int i=0;i<3;i++)shopTabs[i]=UiButton("Category "+i,shop,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2((i-1)*326,267),new Vector2(305,46),categories[i],out _);
 			for(int i=0;i<6;i++)
 			{
-				var card=Card(shopArt[i],shop,new Vector2((i%3-1)*330,(.5f-i/3)*280),new Vector2(310,268));
-				Illustration(card,"Artwork",shopArt[i],new Vector2(.5f,1),new Vector2(0,-66),new Vector2(114,114));
-				shopTitles[i]=CardText("Name",card,new Vector2(.5f,0),new Vector2(0,133),new Vector2(286,37),"",25);
-				Illustration(card,"Coin","Coin",new Vector2(.5f,0),new Vector2(-39,98),new Vector2(29,29));
-				shopPrices[i]=CardText("Price",card,new Vector2(.5f,0),new Vector2(18,98),new Vector2(105,32),"",24);
-				shopStatus[i]=CardText("Status",card,new Vector2(.5f,0),new Vector2(0,67),new Vector2(295,30),"",19);
-				shopBuy[i]=UiButton("Buy",card,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,27),new Vector2(265,45),"Купить",out _);
+				var card=Card(shopArt[i],shop,new Vector2((i%2-.5f)*345,115-i/2*248),new Vector2(322,238));shopCards[i]=card.gameObject;
+				Illustration(card,"Artwork",shopArt[i],new Vector2(.5f,1),new Vector2(0,-53),new Vector2(94,94));
+				shopTitles[i]=CardText("Name",card,new Vector2(.5f,0),new Vector2(0,119),new Vector2(286,34),"",25);
+				Illustration(card,"Coin","Coin",new Vector2(.5f,0),new Vector2(-39,87),new Vector2(27,27));
+				shopPrices[i]=CardText("Price",card,new Vector2(.5f,0),new Vector2(18,87),new Vector2(105,30),"",24);
+				shopStatus[i]=CardText("Status",card,new Vector2(.5f,0),new Vector2(0,59),new Vector2(295,28),"",19);
+				shopBuy[i]=UiButton("Buy",card,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,26),new Vector2(275,42),"Купить",out _);
 			}
+			var upgrade=Card("Plot upgrade",shop,new Vector2(0,-12),new Vector2(570,310));
+			Illustration(upgrade,"Plot","Plot",new Vector2(.5f,1),new Vector2(0,-78),new Vector2(136,136));
+			CardText("Name",upgrade,new Vector2(.5f,0),new Vector2(0,126),new Vector2(530,45),"Улучшение грядки",29);
+			CardText("Hint",upgrade,new Vector2(.5f,0),new Vector2(0,63),new Vector2(530,77),"Выберите нужную грядку в мире.\nСтоимость и покупка — в её карточке.",23);
+			upgrade.gameObject.SetActive(false);
+			var journal=CardGroup("Quest journal",panel);
+			var journalCurrent=CardText("Current objective",Card("Story objective",journal,new Vector2(0,211),new Vector2(950,93)),new Vector2(.5f,.5f),Vector2.zero,new Vector2(915,86),"",29);
+			var journalProgress=CardText("Story progress",Card("Chapter progress",journal,new Vector2(0,108),new Vector2(950,79)),new Vector2(.5f,.5f),Vector2.zero,new Vector2(915,70),"",25);
+			var journalOrders=CardText("Orders",Card("Additional progress",journal,new Vector2(0,19),new Vector2(950,79)),new Vector2(.5f,.5f),Vector2.zero,new Vector2(915,72),"",24);
 			var map=CardGroup("Location cards",panel);
 			var mapStatus=new Object[3];var mapGo=new Object[3];string[] mapArt={"Well","Sheep","Plot"};
 			for(int i=0;i<3;i++)
@@ -159,18 +171,20 @@ namespace DagestanValley.EditorTools
 			var back=UiButton("Back",settings,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(-170,38),new Vector2(300,62),"Назад",out _,new Color32(118,80,49,255));
 			SetRefs(v,new Dictionary<string,Object>{
 				{"stock",stock.gameObject},{"shop",shop.gameObject},{"map",map.gameObject},{"orders",orders.gameObject},{"settings",settings.gameObject},{"detail",detail.gameObject},
+				{"journal",journal.gameObject},{"shopUpgrade",upgrade.gameObject},{"journalCurrent",journalCurrent},{"journalProgress",journalProgress},{"journalOrders",journalOrders},
 				{"detailIcon",detailIcon},{"detailProgress",detailProgress},{"detailStatus",detailStatus},{"music",music},{"sound",sound},
 				{"musicValue",musicValue},{"soundValue",soundValue},{"qualityValue",qualityValue},{"resolutionValue",resolutionValue},{"windowValue",windowValue},
 				{"qualityNext",qualityNext},{"resolutionNext",resolutionNext},{"windowToggle",windowToggle},{"apply",apply},{"back",back}});
 			var so=new SerializedObject(v);
 			foreach(var pair in new Dictionary<string,Object[]>{
 				{"stockCounts",stockCounts},{"shopTitles",shopTitles},{"shopPrices",shopPrices},{"shopStatus",shopStatus},{"shopBuy",shopBuy},
+				{"shopCards",shopCards},{"shopTabs",shopTabs},
 				{"mapStatus",mapStatus},{"mapGo",mapGo},{"orderTitles",orderTitles},{"orderRewards",orderRewards},{"orderStatus",orderStatus},
 				{"orderDeliver",orderDeliver},{"orderIcons",orderIcons},{"orderCounts",orderCounts},
 				{"resources",resources.Select(x=>(Object)ReferenceSprite(x)).ToArray()},{"animals",animals.Select(x=>(Object)ReferenceSprite(x)).ToArray()}})
 				SetArray(so,pair.Key,pair.Value);
 			so.ApplyModifiedPropertiesWithoutUndo();
-			stock.gameObject.SetActive(false);shop.gameObject.SetActive(false);map.gameObject.SetActive(false);orders.gameObject.SetActive(false);settings.gameObject.SetActive(false);detail.gameObject.SetActive(false);
+			journal.gameObject.SetActive(false);stock.gameObject.SetActive(false);shop.gameObject.SetActive(false);map.gameObject.SetActive(false);orders.gameObject.SetActive(false);settings.gameObject.SetActive(false);detail.gameObject.SetActive(false);
 			return v;
 		}
 

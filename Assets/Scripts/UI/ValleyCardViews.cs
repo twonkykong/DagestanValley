@@ -12,7 +12,11 @@ namespace DagestanValley.UI
 	/// <summary>Scene-authored card layouts. Runtime only updates bindings.</summary>
 	public sealed class ValleyCardViews:MonoBehaviour
 	{
-		[SerializeField] private GameObject stock,shop,map,orders,settings,detail;
+		[SerializeField] private GameObject stock,shop,map,orders,settings,detail,journal,shopUpgrade;
+		[SerializeField] private GameObject[] shopCards;
+		[SerializeField] private Button[] shopTabs;
+		[SerializeField] private TMP_Text journalCurrent,journalProgress,journalOrders;
+		private int category;
 		[SerializeField] private TMP_Text[] stockCounts,shopTitles,shopPrices,shopStatus,mapStatus,orderTitles,orderRewards,orderStatus,orderCounts;
 		[SerializeField] private Button[] shopBuy,mapGo,orderDeliver;
 		[SerializeField] private Image[] orderIcons;
@@ -31,6 +35,7 @@ namespace DagestanValley.UI
 		public void Bind(GameManager manager,Action closePanel,Action backPanel)
 		{
 			game=manager;close=closePanel;goBack=backPanel;
+			if(shopTabs!=null)for(int i=0;i<shopTabs.Length;i++){int tab=i;shopTabs[i].onClick.AddListener(()=>{category=tab;RefreshShop();});}
 			for(int i=0;i<shopBuy.Length;i++){int index=i;shopBuy[i].onClick.AddListener(()=>game.Buy(ShopIds[index],null));}
 			for(int i=0;i<mapGo.Length;i++){ZoneId zone=(ZoneId)i;mapGo[i].onClick.AddListener(()=>{game.FocusZone(zone);close();});}
 			for(int i=0;i<orderDeliver.Length;i++){bool story=i==0;orderDeliver[i].onClick.AddListener(()=>game.Deliver(story));}
@@ -49,6 +54,7 @@ namespace DagestanValley.UI
 		{
 			stock.SetActive(name=="stock");shop.SetActive(name=="shop");map.SetActive(name=="map");
 			orders.SetActive(name=="orders");settings.SetActive(name=="settings");detail.SetActive(name=="animal"||name=="plot");
+			if(journal!=null)journal.SetActive(name=="tasks");
 		}
 		public void HideAll()=>Show("");
 		public void RefreshStock()
@@ -57,6 +63,7 @@ namespace DagestanValley.UI
 		}
 		public void RefreshShop()
 		{
+			LayoutShopCategory();
 			for(int i=0;i<ShopIds.Length;i++)
 			{
 				var id=ShopIds[i];var def=game.ShopItem(id);
@@ -68,6 +75,36 @@ namespace DagestanValley.UI
 				shopStatus[i].text=owned?"Построено":!unlocked?"Откроется: Q"+def.unlockQuest.ToString("00"):!affordable?"Не хватает ресурсов":id==PurchaseId.Bridge?"Дополнительно: 5 дерева":"Готово к покупке";
 				shopBuy[i].interactable=unlocked&&affordable&&!owned;
 			}
+		}
+		private void LayoutShopCategory()
+		{
+			if(shopCards==null||shopCards.Length!=ShopIds.Length)return;
+			int visible=0;int count=category==0?4:category==1?2:0;
+			for(int i=0;i<shopCards.Length;i++)
+			{
+				bool animal=ShopIds[i]==PurchaseId.Sheep||ShopIds[i]==PurchaseId.Cow;
+				bool show=category==0&&!animal||category==1&&animal;
+				shopCards[i].SetActive(show);
+				if(!show)continue;
+				var r=(RectTransform)shopCards[i].transform;
+				r.anchoredPosition=new Vector2((visible%2-.5f)*345,count==4?115-visible/2*248:-8);
+				r.sizeDelta=new Vector2(322,238);visible++;
+			}
+			if(shopUpgrade!=null)shopUpgrade.SetActive(category==2);
+			if(shopTabs!=null)for(int i=0;i<shopTabs.Length;i++)
+			{
+				var tab=shopTabs[i];tab.interactable=i!=category;
+				if(tab.image!=null)tab.image.color=i==category?new Color32(187,218,156,255):Color.white;
+			}
+		}
+		public bool HasJournal=>journal!=null;
+		public void RefreshJournal()
+		{
+			if(journal==null)return;
+			journalCurrent.text=game.QuestText();
+			journalProgress.text="Сюжет: "+Mathf.Clamp(game.Quest-1,0,16)+" / 16 заданий";
+			journalOrders.text=game.Quest==16?GameManager.Describe(BalanceDefaults.FestivalOrder()):
+				"Заказы: "+game.Orders+" выполнено · сюжетные "+game.StoryOrders+" / 11";
 		}
 		public void RefreshMap()
 		{

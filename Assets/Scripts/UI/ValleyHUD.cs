@@ -32,6 +32,8 @@ namespace DagestanValley.UI
 		[SerializeField] private ValleyCardViews cards;
 		[SerializeField] private Image[] matchIcons;
 		[SerializeField] private Sprite[] matchSprites;
+		[SerializeField] private Sprite secondaryActionSprite;
+		private Sprite primaryActionSprite;
 		private bool[] actionUsed;
 		private string settingsBack="pause";
 		private CropPlot plot;
@@ -51,6 +53,7 @@ namespace DagestanValley.UI
 		private void Start()
 		{
 			handlers=new Action[actions.Length];
+			if(actions.Length>0)primaryActionSprite=actions[0].image.sprite;
 			actionUsed=new bool[actions.Length];
 			if(cards!=null)cards.Bind(game,()=>Close(),()=>Show(settingsBack));
 			for(int i=0;i<actions.Length;i++) { int k=i;actions[i].onClick.AddListener(()=>handlers[k]?.Invoke()); }
@@ -180,6 +183,7 @@ namespace DagestanValley.UI
 					break;
 				case "tasks":
 					panelTitle.text="Журнал заданий";panelBody.text=game.QuestText()+"\n\nЗаказы: "+game.Orders+" · сюжетные "+game.StoryOrders+"/11";
+					if(cards!=null&&cards.HasJournal){panelBody.gameObject.SetActive(false);cards.RefreshJournal();}
 					if(game.CanMatch) ActionAt(0,"Три в ряд",StartMatch);
 					if(game.CanReaction) ActionAt(0,"Точный сбор",StartReaction);
 					if(game.CurrentZone==ZoneId.Grove) ActionAt(1,"Собрать полено · "+game.WoodAvailable,game.CollectWood,game.WoodAvailable>0);
@@ -223,10 +227,10 @@ namespace DagestanValley.UI
 					if(game.CanReaction) ActionAt(cards!=null?6:3,"Точный сбор",StartReaction);
 					break;
 				case "pause":
-					panelTitle.text="Пауза";panelBody.text="Ваше хозяйство ждёт вас.";
+					panelTitle.text="Пауза";panelBody.text="";
 					ActionAt(0,"Продолжить",Close);
 					ActionAt(1,"Настройки",()=>{settingsBack="pause";Show("settings");});
-					ActionAt(2,"В главное меню",()=>Show("menu"));
+					ActionAt(2,"В меню",()=>Show("menu"));
 					break;
 				case "menu":
 					panelTitle.text="Дагестанская долина";panelBody.text="История горного хозяйства";
@@ -261,23 +265,29 @@ namespace DagestanValley.UI
 		{
 			var window=panel.transform.Find("Context window") as RectTransform;
 			if(window==null)return;
-			bool compact=screen=="pause"||screen=="menu"||screen=="confirm"||screen=="credits"||screen=="final";
-			window.sizeDelta=compact?new Vector2(690,screen=="menu"?650:530):new Vector2(1080,760);
+			bool pause=screen=="pause";
+			bool compact=pause||screen=="menu"||screen=="confirm"||screen=="credits"||screen=="final";
+			window.sizeDelta=compact?new Vector2(620,pause?365:screen=="menu"?650:490):new Vector2(1080,760);
 			if(compact)
 			{
-				panelBody.rectTransform.anchoredPosition=new Vector2(0,-151);
-				panelBody.rectTransform.sizeDelta=new Vector2(-58,110);
+				panelBody.gameObject.SetActive(!pause);
+				panelBody.rectTransform.anchoredPosition=new Vector2(0,-135);
+				panelBody.rectTransform.sizeDelta=new Vector2(-58,105);
 			}
 			int count=0;for(int i=0;i<actionUsed.Length;i++)if(actionUsed[i])count++;
 			int row=0;
 			for(int i=0;i<actions.Length;i++)
 			{
 				if(!actionUsed[i])continue;
-				var r=(RectTransform)actions[i].transform;
+				var r=(RectTransform)actions[i].transform;var image=actions[i].image;
+				bool secondary=compact&&i>0&&secondaryActionSprite!=null;
+				image.sprite=secondary?secondaryActionSprite:primaryActionSprite;
+				image.color=secondary?new Color32(248,239,218,255):Color.white;
+				actionLabels[i].color=secondary?new Color32(81,57,38,255):new Color32(255,244,215,255);
 				if(compact)
 				{
-					r.anchoredPosition=new Vector2(0,42+(count-1-row++)*69);
-					r.sizeDelta=new Vector2(500,59);
+					r.anchoredPosition=new Vector2(0,(pause?52:42)+(count-1-row++)*69);
+					r.sizeDelta=new Vector2(pause?425:480,59);
 				}
 				else
 				{

@@ -8,9 +8,9 @@ namespace DagestanValley.UI
 	public sealed class ValleyCamera : MonoBehaviour
 	{
 		[SerializeField] private GameManager game;
-		[SerializeField] private Vector3 offset=new Vector3(3.2f,16.3f,-20.4f);
-		[SerializeField] private Vector3 lookOffset=new Vector3(0,.65f,1.2f);
-		[SerializeField] private float minZoom=7f,maxZoom=10.8f;
+		[SerializeField] private Vector3 offset=new Vector3(2.2f,16.7f,-19.8f);
+		[SerializeField] private Vector3 lookOffset=new Vector3(0,.8f,2.4f);
+		[SerializeField] private float minZoom=6.9f,maxZoom=9.6f;
 		private Camera cam;
 		private Vector3 pan;
 		private Vector3 target;
@@ -31,7 +31,7 @@ namespace DagestanValley.UI
 			pan=Vector3.zero;
 			target=game.ZoneOrigin()+offset;
 			transform.rotation=Quaternion.LookRotation(lookOffset-offset,Vector3.up);
-			if(cam!=null) cam.orthographicSize=8.6f;
+			if(cam!=null) cam.orthographicSize=7.8f;
 		}
 		private bool OverUi(int id=-1) => EventSystem.current!=null &&
 			(id<0?EventSystem.current.IsPointerOverGameObject():EventSystem.current.IsPointerOverGameObject(id));

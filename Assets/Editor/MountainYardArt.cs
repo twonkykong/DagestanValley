@@ -20,8 +20,8 @@ namespace DagestanValley.EditorTools
 	public static partial class MountainYardArt
 	{
 		private const string ScenePath = "Assets/Scenes/FarmWorld.unity";
-		private const string ArtRoot = "Assets/Models/Environment/MountainYard";
-		private const string MatRoot = "Assets/Materials/MountainYard";
+		private const string ArtRoot = "Assets/Models/Environment/MountainYardV5";
+		private const string MatRoot = "Assets/Materials/MountainYardV5";
 		private const string GeneratedName = "Mountain Yard Art";
 		private static Material[] palette;
 		private static string[] models;
@@ -50,6 +50,7 @@ namespace DagestanValley.EditorTools
 			{
 				ConfigureUrp();
 				palette = CreatePalette();
+				terrainGrids.Clear();
 				models = Directory.Exists(ArtAssetInstaller.AssetRoot)
 					? Directory.GetFiles(ArtAssetInstaller.AssetRoot, "*", SearchOption.AllDirectories)
 						.Select(p => p.Replace('\\', '/')).Where(p => IsModel(p)).OrderBy(p => p).ToArray()
@@ -84,10 +85,12 @@ namespace DagestanValley.EditorTools
 				ConfigureCamera(camera);
 				ConfigureLighting(scene.GetRootGameObjects());
 				PolishAndExpand(scene, world, art, plots, pen, camera);
+				ValidateReferenceWorld(art, camera);
 
 				EditorSceneManager.MarkSceneDirty(scene);
 				AssetDatabase.SaveAssets();
 				EditorSceneManager.SaveScene(scene);
+				CaptureArtPreview(camera);
 				report.Add("FarmWorld saved; camera, environment, gameplay links preserved.");
 				report.Add("Review Game view and run Q01–Q05 in Play mode; visual/animation acceptance is not automatic.");
 				string output = string.Join(Environment.NewLine, report);
@@ -253,57 +256,49 @@ namespace DagestanValley.EditorTools
 
 		private static float NearHeight(float x,float z)
 		{
-			// A 25m playable shelf, with gentle variation only beyond its border.
-			float edge=Mathf.Max(Mathf.Abs(x)-12.3f,Mathf.Abs(z)-11.8f);
-			float slope=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,9,edge));
-			return -.045f-slope*(1.9f+3.1f*Noise(x,z,.095f))+slope*(Noise(x,z,.44f)-.5f)*.45f;
+			float edge=Mathf.Max(Mathf.Abs(x)-12.8f,Mathf.Abs(z)-11.8f);
+			float slope=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,12,edge));
+			return -.055f-slope*(1.9f+3.1f*Noise(x,z,.095f));
 		}
 
 		private static float Bell(float value,float center,float width)
 		{
-			float d=(value-center)/width;
-			return Mathf.Exp(-d*d);
+			float d=(value-center)/width;return Mathf.Exp(-d*d);
+		}
+
+		private static float ValleyChannel(float z)
+		{
+			return 5.8f+4.4f*Mathf.Sin(z*.046f)+1.4f*Mathf.Sin(z*.137f);
 		}
 
 		private static float MountainHeight(float x,float z)
 		{
-			// Match a 35 degree camera: each ridge rises above the projected
-			// valley floor, with gaps revealing the next, cooler ridge.
-			float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(11.4f,20,z));
-			float channel=6+4.8f*Mathf.Sin(z*.063f)+2*Mathf.Sin(z*.18f);
-			float bank=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.5f,14,Mathf.Abs(x-channel)));
-			float shape=Noise(x,z,.045f,8)*.58f+Noise(x,z,.10f,3)*.29f+Noise(x,z,.24f)*.13f;
-			float cliff=Bell(z,24+4*Mathf.Sin(x*.075f),6.2f)*(8+11*shape)*bank;
-			float middle=Bell(z,47+6*Mathf.Sin(x*.048f+1.6f),9.2f)*(13+12*shape)*Mathf.Lerp(.30f,1,bank);
-			float far=Bell(z,76+8*Mathf.Sin(x*.052f-.7f),11f)*(19+15*shape);
-			float last=Bell(z,110+5*Mathf.Sin(x*.065f),14)*(22+15*shape);
-			float floor=-.69f*Mathf.Max(0,z-10)-6.1f;
-			float erosion=(Noise(x,z,.19f)-.5f)*1.25f*bank;
-			return Mathf.Lerp(NearHeight(x,z),floor+Mathf.Max(Mathf.Max(cliff,middle),Mathf.Max(far,last))+erosion,blend);
+			// A sculpted V-shaped ravine. Heights are relative to the camera's
+			// projected horizon, rather than a stack of arbitrary Perlin hills.
+			float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(11.8f,19,z));
+			float channel=ValleyChannel(z);
+			float bank=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.7f,15f,Mathf.Abs(x-channel)));
+			float jagged=.65f*Noise(x,z,.072f,8)+.25f*Noise(x,z,.17f,3)+.10f*Noise(x,z,.31f);
+			float left=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,9,channel-x));
+			float near=Bell(z,25+3*Mathf.Sin(x*.11f),7.5f)*(7+4*jagged+left*2.7f)*bank;
+			float mid=Bell(z,49+5*Mathf.Sin(x*.07f+1.6f),12f)*(11+4*jagged)*Mathf.Lerp(.30f,1,bank);
+			float far=Bell(z,80+7*Mathf.Sin(x*.066f-.7f),15f)*(14+5*jagged);
+			float last=Bell(z,114+5*Mathf.Sin(x*.065f),18f)*(16+4*jagged);
+			float ridge=Mathf.Max(Mathf.Max(near,mid),Mathf.Max(far,last));
+			float floor=-.72f*(z-10)-5.9f;
+			return Mathf.Lerp(NearHeight(x,z),floor+ridge+(Noise(x,z,.22f)-.5f)*.65f*bank,blend);
 		}
 
 		private static float SurfaceHeight(float x,float z,string key)
 		{
-			float h=z>11?MountainHeight(x,z):NearHeight(x,z);
-			if(key=="Terraces")h-=(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.9f,1.9f,Mathf.Abs(z-5.3f))))*.42f;
+			float h=z>11.8f?MountainHeight(x,z):NearHeight(x,z);
+			if(key=="Terraces"&&Mathf.Abs(x)<12.8f)h-=(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.9f,1.9f,Mathf.Abs(z-5.3f))))*.42f;
 			return h;
 		}
 
 		private static void ContinuousTerrain(Transform parent,string key)
 		{
-			var mesh=new DagestanLandscapeMesh(palette.Length,431+key.Length);
-			mesh.Ground(-108,108,-72,132,1.1f,(x,z)=>SurfaceHeight(x,z,key),(x,y,z)=>
-			{
-				float projected=y+.69f*z;
-				if(z>67&&projected>22&&Noise(x,z,.075f)> .47f)return 24;
-				if(z>54)return Noise(x,z,.055f)>.54f?11:10;
-				if(z>31)return Noise(x,z,.08f)>.48f?8:10;
-				float grade=Mathf.Max(Mathf.Abs(MountainHeight(x+.7f,z)-MountainHeight(x-.7f,z)),
-					Mathf.Abs(MountainHeight(x,z+.7f)-MountainHeight(x,z-.7f)));
-				if(z>14&&(grade>1.0f||Noise(x,z,.19f)>.71f))return Noise(x,z,.09f)>.48f?8:9;
-				return 4+Mathf.Clamp(Mathf.FloorToInt(Noise(x,z,.078f)*4f),0,3);
-			});
-			mesh.Save(key+" continuous mountain valley",parent,ArtRoot+"/"+key+"ContinuousTerrain.asset",palette);
+			BuildPaintedTerrain(parent,key);
 		}
 
 		private static void CreateLandscape(Transform parent)
@@ -351,6 +346,7 @@ namespace DagestanValley.EditorTools
 			walls.Stone(new Vector3(0,0.13f,-2.05f), new Vector3(1.65f,0.26f,0.68f),0,2);
 			walls.Wall(new Vector3(-1.85f,0,.7f),new Vector3(-.95f,0,.7f),4.4f,1.10f,.78f,0);
 			walls.Stone(new Vector3(-1.40f,5.48f,.7f),new Vector3(1.12f,.18f,1.05f),0,3);
+			walls.Stone(new Vector3(0,4.36f,0),new Vector3(5.83f,.18f,4.05f),0,3,.035f);
 			walls.Save("Masonry and parapet", house, ArtRoot + "/HouseMasonry.asset", palette);
 
 			var joinery = new DagestanLandscapeMesh(palette.Length, 537);
@@ -543,6 +539,13 @@ namespace DagestanValley.EditorTools
 			border.Wall(new Vector3(-1.16f,0,-1.08f),new Vector3(-1.16f,0,1.08f),0,0.24f,0.18f,0);
 			border.Wall(new Vector3(1.16f,0,-1.08f),new Vector3(1.16f,0,1.08f),0,0.24f,0.18f,0);
 			border.Save("Stone plot border",root,ArtRoot+"/PlotBorder.asset",palette);
+			var soil=root.Find("Soil");
+			if(soil!=null&&soil.TryGetComponent<Renderer>(out var soilRenderer))soilRenderer.sharedMaterial=palette[15];
+			var furrows=root.Find("Cultivated earth");if(furrows!=null)Object.DestroyImmediate(furrows.gameObject);
+			var earth=new DagestanLandscapeMesh(palette.Length,91);
+			for(int j=0;j<5;j++)
+				earth.Stone(new Vector3(-.84f+j*.42f,.185f,0),new Vector3(.30f,.065f,1.83f),0,15,.10f);
+			earth.Save("Cultivated earth",root,ArtRoot+"/PlotFurrows.asset",palette);
 
 			var paths = new[] { FindModel("Crops","Wheat1","Wheat01"),
 				FindModel("Crops","Wheat3","Wheat03"), FindModel("Crops","Wheat4","Wheat04","WheatCrop") };
@@ -746,12 +749,13 @@ namespace DagestanValley.EditorTools
 		private static void ConfigureCamera(Camera camera)
 		{
 			camera.orthographic=true;
-			camera.orthographicSize=8.6f;
-			camera.transform.position=new Vector3(3.2f,16.3f,-20.4f);
-			camera.transform.LookAt(new Vector3(0,.65f,1.2f));
+			camera.orthographicSize=7.8f;
+			camera.transform.position=new Vector3(2.2f,16.7f,-19.8f);
+			camera.transform.LookAt(new Vector3(0,.8f,2.4f));
 			camera.farClipPlane=185;
 			camera.clearFlags=CameraClearFlags.SolidColor;
-			camera.backgroundColor=new Color(.68f,.80f,.91f);
+			camera.backgroundColor=new Color(.58f,.76f,.91f);
+			ConfigureValleySky();
 		}
 
 		private static void ConfigureLighting(GameObject[] roots)
@@ -774,9 +778,9 @@ namespace DagestanValley.EditorTools
 			RenderSettings.ambientGroundColor=new Color(.36f,.39f,.30f);
 			RenderSettings.fog=true;
 			RenderSettings.fogMode=FogMode.Linear;
-			RenderSettings.fogColor=new Color(.68f,.80f,.91f);
-			RenderSettings.fogStartDistance=34f;
-			RenderSettings.fogEndDistance=155f;
+			RenderSettings.fogColor=new Color(.62f,.76f,.89f);
+			RenderSettings.fogStartDistance=37f;
+			RenderSettings.fogEndDistance=165f;
 		}
 	}
 }

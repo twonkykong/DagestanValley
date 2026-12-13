@@ -132,23 +132,23 @@ namespace DagestanValley.EditorTools
 			// A river traces the ravine, below the near and middle mountain shoulders.
 			for(int i=0;i<86;i++)
 			{
-				float z=15+i*.9f,z2=z+.9f;
-				float x=6+4.8f*Mathf.Sin(z*.063f)+2*Mathf.Sin(z*.18f);
-				float x2=6+4.8f*Mathf.Sin(z2*.063f)+2*Mathf.Sin(z2*.18f);
+				float z=20+i*.9f,z2=z+.9f;
+				float x=ValleyChannel(z);
+				float x2=ValleyChannel(z2);
 				float w=1.05f+.3f*Mathf.Sin(z*.17f);
-				var a=new Vector3(x-w,SurfaceHeight(x-w,z,"Yard")+.12f,z);
-				var b=new Vector3(x+w,SurfaceHeight(x+w,z,"Yard")+.12f,z);
-				var c=new Vector3(x2+w,SurfaceHeight(x2+w,z2,"Yard")+.12f,z2);
-				var d=new Vector3(x2-w,SurfaceHeight(x2-w,z2,"Yard")+.12f,z2);
+				var a=new Vector3(x-w,GroundSample("Yard",x-w,z)+.09f,z);
+				var b=new Vector3(x+w,GroundSample("Yard",x+w,z)+.09f,z);
+				var c=new Vector3(x2+w,GroundSample("Yard",x2+w,z2)+.09f,z2);
+				var d=new Vector3(x2-w,GroundSample("Yard",x2-w,z2)+.09f,z2);
 				landscape.Triangle(a,d,c,16);landscape.Triangle(a,c,b,16);
 			}
 			// Local ridges carry broken rocks and clusters of deciduous trees.
 			for(int i=0;i<46;i++)
 			{
 				float z=landscape.Range(13,36),x=landscape.Range(-25,25);
-				float center=6+4.8f*Mathf.Sin(z*.063f)+2*Mathf.Sin(z*.18f);
+				float center=ValleyChannel(z);
 				if(Mathf.Abs(x-center)<4||Mathf.Abs(x+14)<6&&z>18&&z<28)continue;
-				float y=SurfaceHeight(x,z,"Yard");
+				float y=GroundSample("Yard",x,z);
 				float h=landscape.Range(.65f,1.8f);
 				var p=new Vector3(x,y-.05f,z);
 				Branch(landscape,p,p+Vector3.up*h,.075f,.024f,12);

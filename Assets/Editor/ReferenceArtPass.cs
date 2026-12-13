@@ -58,30 +58,41 @@ namespace DagestanValley.EditorTools
 
 		private static void GroundVillage(Transform parent)
 		{
-			var main=parent.Find("Aul stone house");if(main==null)return;
-			var foundations=new DagestanLandscapeMesh(palette.Length,647);
-			var sites=new[]{new Vector3(-15,0,20),new Vector3(-10,0,22),new Vector3(-20,0,24),
-				new Vector3(-15,0,27),new Vector3(-6,0,26),new Vector3(16,0,24),new Vector3(20,0,28)};
+			// A small terraced aul, built from lightweight distinct silhouettes,
+			// not clones of the foreground house. Every plinth overlaps terrain.
+			var village=new DagestanLandscapeMesh(palette.Length,647);
+			var sites=new[]{new Vector3(-12.2f,0,18.3f),new Vector3(-17.2f,0,20.9f),
+				new Vector3(-9.1f,0,22.0f),new Vector3(-14.6f,0,24.3f),
+				new Vector3(-20.4f,0,25.9f),new Vector3(18.5f,0,25.0f),new Vector3(23.2f,0,28.2f)};
 			for(int i=0;i<sites.Length;i++)
 			{
-				Vector3 p=sites[i];float scale=.52f+i%3*.08f;
+				Vector3 p=sites[i];float w=2.2f+(i%3)*.52f,d=1.95f+(i%2)*.5f,h=2.0f+(i%3)*.5f;
 				float low=float.MaxValue,high=float.MinValue;
-				foreach(float dx in new[]{-2.85f,0,2.85f})
-				foreach(float dz in new[]{-2f,0,2f})
+				for(int j=0;j<=4;j++)for(int k=0;k<=4;k++)
 				{
-					float y=SurfaceHeight(p.x+dx*scale,p.z+dz*scale,"Yard");
+					float y=GroundSample("Yard",p.x+(j/4f-.5f)*(w+.65f),p.z+(k/4f-.5f)*(d+.65f));
 					low=Mathf.Min(low,y);high=Mathf.Max(high,y);
 				}
-				p.y=high+.04f;
-				var house=Object.Instantiate(main.gameObject,parent);house.name="Grounded distant aul "+i;
-				house.transform.localPosition=p;house.transform.localScale=new Vector3(1.10f,.84f,1.04f)*scale;
-				// Distant silhouettes use only the structural meshes, not porch props.
-				foreach(Transform child in house.transform)if(child.name!="Masonry and parapet"&&child.name!="Recessed timber door and windows")child.gameObject.SetActive(false);house.transform.localRotation=Quaternion.identity;
-				float h=Mathf.Max(.25f,high-low+.25f);
-				foundations.Stone(new Vector3(p.x,high-h*.5f,p.z),new Vector3(5.65f*scale,h,3.95f*scale),0,2,.09f);
+				float top=high+.09f,bottom=low-.65f,baseY=top-.09f;
+				village.Stone(new Vector3(p.x,(bottom+top)*.5f,p.z),new Vector3(w+.66f,top-bottom,d+.66f),0,2,.07f);
+				float l=p.x-w*.5f,r=p.x+w*.5f,front=p.z-d*.5f,back=p.z+d*.5f;
+				village.Wall(new Vector3(l,0,front),new Vector3(l,0,back),baseY,h,.22f,0);
+				village.Wall(new Vector3(r,0,front),new Vector3(r,0,back),baseY,h,.22f,0);
+				village.Wall(new Vector3(l,0,back),new Vector3(r,0,back),baseY,h,.22f,0);
+				village.Wall(new Vector3(l,0,front),new Vector3(p.x-.33f,0,front),baseY,h,.22f,0);
+				village.Wall(new Vector3(p.x+.33f,0,front),new Vector3(r,0,front),baseY,h,.22f,0);
+				village.Wall(new Vector3(p.x-.33f,0,front),new Vector3(p.x+.33f,0,front),baseY+1.0f,h-1.0f,.22f,0);
+				village.Stone(new Vector3(p.x,baseY+.49f,front+.055f),new Vector3(.63f,.99f,.09f),0,12,.015f);
+				foreach(float x in new[]{p.x-w*.27f,p.x+w*.27f})
+					village.Stone(new Vector3(x,baseY+h*.72f,front-.115f),new Vector3(.35f,.48f,.045f),0,14,.01f);
+				village.Stone(new Vector3(p.x,baseY+h,p.z),new Vector3(w+.31f,.18f,d+.31f),0,3,.035f);
+				village.Wall(new Vector3(l,0,front),new Vector3(r,0,front),baseY+h,.25f,.15f,0);
+				if(i%3==0)village.Stone(new Vector3(p.x-w*.27f,baseY+h+.35f,p.z+.25f),new Vector3(.45f,.68f,.45f),0,1,.04f);
 			}
-			foundations.Save("Grounded stone foundations",parent,ArtRoot+"/AulFoundations.asset",palette);
+			village.Save("Grounded terraced aul",parent,ArtRoot+"/TerracedAul.asset",palette);
+			report.Add("Aul: seven distinct houses, foundations from interpolated rendered terrain grid.");
 		}
+
 		private static void ReferenceDetails(Transform art)
 		{
 			var house=art.Find("Aul stone house");if(house==null)return;
@@ -138,7 +149,7 @@ namespace DagestanValley.EditorTools
 		}
 		private static void HangCarpet(Transform parent,string name,Vector3 position,float width,float height)
 		{
-			const string texturePath="Assets/Materials/MountainYard/GeometricCarpet.png";
+			const string texturePath=MatRoot+"/GeometricCarpet.png";
 			if(!File.Exists(texturePath))
 			{
 				var tex=new Texture2D(128,192,TextureFormat.RGBA32,false);
@@ -172,7 +183,7 @@ namespace DagestanValley.EditorTools
 			mesh.SetVertices(v);mesh.SetUVs(0,uv);mesh.SetTriangles(tris,0);mesh.RecalculateNormals();
 			string meshPath=ArtRoot+"/"+name.Replace(" ","")+".asset";
 			var asset=AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-			if(asset==null){AssetDatabase.CreateAsset(mesh,meshPath);asset=mesh;}else{EditorUtility.CopySerialized(mesh,asset);Object.DestroyImmediate(mesh);}
+			if(asset==null){AssetDatabase.CreateAsset(mesh,meshPath);asset=mesh;}else{asset.Clear();asset.SetVertices(v);asset.SetUVs(0,uv);asset.SetTriangles(tris,0);asset.RecalculateNormals();asset.RecalculateBounds();EditorUtility.SetDirty(asset);Object.DestroyImmediate(mesh);}
 			var obj=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer));obj.transform.SetParent(parent,false);obj.transform.localPosition=position;
 			obj.GetComponent<MeshFilter>().sharedMesh=asset;obj.GetComponent<MeshRenderer>().sharedMaterial=mat;
 		}
