@@ -20,27 +20,6 @@ namespace DagestanValley.EditorTools
 {
 	public static partial class MountainYardArt
 	{
-		private static Font TryRoundedFont()
-		{
-			const string dir="Assets/Fonts";
-			const string file=dir+"/Nunito.ttf";
-			Directory.CreateDirectory(dir);
-			try
-			{
-				if(!File.Exists(file))
-				{
-					byte[] fontBytes=DownloadFontResource("https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/Nunito%5Bwght%5D.ttf");
-					byte[] license=DownloadFontResource("https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/OFL.txt");
-					if(fontBytes.Length<10000||license.Length<500)throw new IOException("Invalid font or license response.");
-					File.WriteAllBytes(dir+"/Nunito-OFL.txt",license);File.WriteAllBytes(file,fontBytes);
-				}
-				AssetDatabase.ImportAsset(file,ImportAssetOptions.ForceSynchronousImport);
-				var fontFile=AssetDatabase.LoadAssetAtPath<Font>(file);
-				if(fontFile!=null&&fontFile.HasCharacter('ё')&&fontFile.HasCharacter('Я'))return fontFile;
-			}
-			catch(Exception ex){report.Add("Nunito unavailable, retaining Cyrillic fallback: "+ex.Message);}
-			return null;
-		}
 		private static byte[] DownloadFontResource(string url)
 		{
 			var request=System.Net.WebRequest.CreateHttp(url);request.Timeout=7500;request.ReadWriteTimeout=7500;
@@ -293,6 +272,7 @@ namespace DagestanValley.EditorTools
 				var fill=Rect("Fill",track,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);controller.loadingFill=fill.gameObject.AddComponent<Image>();controller.loadingFill.sprite=rounded;controller.loadingFill.type=Image.Type.Filled;controller.loadingFill.fillMethod=Image.FillMethod.Horizontal;controller.loadingFill.color=new Color32(109,158,66,255);
 				foreach(var p in new[]{controller.confirmation,controller.options,controller.credits,controller.loading})p.SetActive(false);
 				foreach(var b in root.GetComponentsInChildren<Button>(true))b.gameObject.AddComponent<ValleyButtonMotion>();
+				ApplyCartoonTypography(root,null);
 				EditorSceneManager.MarkSceneDirty(menu);
 				if(!EditorSceneManager.SaveScene(menu,"Assets/Scenes/MainMenu.unity"))throw new IOException("MainMenu scene could not be saved.");
 				var scenes=new List<EditorBuildSettingsScene>{new EditorBuildSettingsScene("Assets/Scenes/MainMenu.unity",true),new EditorBuildSettingsScene(ScenePath,true)};

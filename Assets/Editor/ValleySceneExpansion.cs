@@ -492,6 +492,7 @@ namespace DagestanValley.EditorTools
 			so.FindProperty("cards").objectReferenceValue=BuildCardViews(panel);so.ApplyModifiedPropertiesWithoutUndo();
 			BuildExperience(game,camera,hud,root,quest,questLabel,coinLabel,notice,stock,orders,tasks,shopButton,map,panel,match,reaction);
 			BuildDeluxePresentation(game,hud,root);
+			ApplyCartoonTypography(root,hud);
 			panel.parent.gameObject.SetActive(false);match.parent.gameObject.SetActive(false);reaction.parent.gameObject.SetActive(false);
 		}
 	}

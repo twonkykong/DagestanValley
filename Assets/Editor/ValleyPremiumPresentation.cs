@@ -37,6 +37,8 @@ namespace DagestanValley.EditorTools
 				BuildHud(game,cam);
 				EditorSceneManager.MarkSceneDirty(scene);
 				AssetDatabase.SaveAssets();EditorSceneManager.SaveScene(scene);
+				RefreshExistingMenuTypography(scene);
+				AssetDatabase.SaveAssets();
 				Debug.Log("Premium presentation saved. Existing world, gameplay roots and serialized references were retained. All UI widgets are scene objects.");
 			}
 			catch(Exception ex){Debug.LogError("Presentation update stopped: "+ex);}

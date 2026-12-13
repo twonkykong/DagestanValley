@@ -33,6 +33,7 @@ namespace DagestanValley.UI
 		[SerializeField] private Image[] matchIcons;
 		[SerializeField] private Sprite[] matchSprites;
 		[SerializeField] private Sprite secondaryActionSprite;
+		[SerializeField] private Material cartoonPrimaryAction,cartoonSecondaryAction;
 		private Sprite primaryActionSprite;
 		private bool[] actionUsed;
 		private string settingsBack="pause";
@@ -378,6 +379,12 @@ namespace DagestanValley.UI
 				image.sprite=secondary?secondaryActionSprite:primaryActionSprite;
 				image.color=secondary?new Color32(248,239,218,255):Color.white;
 				actionLabels[i].color=secondary?new Color32(81,57,38,255):new Color32(255,244,215,255);
+				var typography=secondary?cartoonSecondaryAction:cartoonPrimaryAction;
+				if(typography!=null&&actionLabels[i].fontSharedMaterial!=typography)
+				{
+					actionLabels[i].fontSharedMaterial=typography;
+					actionLabels[i].UpdateMeshPadding();
+				}
 				if(detail)
 				{
 					r.anchoredPosition=new Vector2(i%2==0?-166:166,132-i/2*70);

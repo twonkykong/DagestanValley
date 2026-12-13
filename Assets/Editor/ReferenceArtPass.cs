@@ -49,7 +49,7 @@ namespace DagestanValley.EditorTools
 			var backing=r.gameObject.AddComponent<Image>();backing.sprite=ReferenceSprite("Hud")??rounded;
 			backing.type=Image.Type.Sliced;backing.color=Color.white;
 			ReferenceIcon(r,key,new Vector2(.5f,.5f),new Vector2(0,12),new Vector2(94,94));
-			var label=Label("Caption",r,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(0,-43),new Vector2(120,30),title,21,Ink);
+			var label=Label("Caption",r,new Vector2(.5f,.5f),new Vector2(.5f,.5f),new Vector2(0,-43),new Vector2(120,34),title,21,Ink);
 			label.fontStyle=FontStyles.Bold;
 			var b=r.gameObject.AddComponent<Button>();b.targetGraphic=backing;
 			var colors=b.colors;colors.highlightedColor=new Color(1,.96f,.82f);colors.pressedColor=new Color(.83f,.76f,.63f);b.colors=colors;

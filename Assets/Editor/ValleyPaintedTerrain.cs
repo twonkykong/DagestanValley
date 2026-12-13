@@ -153,30 +153,7 @@ namespace DagestanValley.EditorTools
 
 		private static TMP_FontAsset EnsureValleyFont(TMP_FontAsset current)
 		{
-			const string chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789 ×·–—%:!?«»/.,+";
-			var preferred=TryRoundedFont();
-			string path=preferred!=null?"Assets/Settings/ValleyNunito.asset":"Assets/Settings/ValleyCyrillic.asset";
-			var existing=AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
-			if(existing!=null)return existing;
-			Font source=preferred!=null?preferred:current!=null?current.sourceFontFile:null;
-			if(source==null||!source.HasCharacter('ё')||!source.HasCharacter('Я'))
-				source=AssetDatabase.FindAssets("t:Font").Select(g=>AssetDatabase.LoadAssetAtPath<Font>(AssetDatabase.GUIDToAssetPath(g)))
-					.FirstOrDefault(x=>x!=null&&x.HasCharacter('ё')&&x.HasCharacter('Я')&&x.HasCharacter('A'));
-			if(source==null)
-			{
-				Debug.LogWarning("No local Cyrillic source font; retained existing TMP font.");return current;
-			}
-			var asset=TMP_FontAsset.CreateFontAsset(source,90,9,GlyphRenderMode.SDFAA,1024,1024,AtlasPopulationMode.Dynamic,true);
-			if(asset==null){Debug.LogWarning("TMP font creation failed; retained previous font.");return current;}
-			asset.name=preferred!=null?"Valley Nunito":"Valley Cyrillic";
-			AssetDatabase.CreateAsset(asset,path);
-			if(asset.material!=null&&!AssetDatabase.Contains(asset.material))AssetDatabase.AddObjectToAsset(asset.material,asset);
-			foreach(var texture in asset.atlasTextures)
-				if(texture!=null&&!AssetDatabase.Contains(texture))AssetDatabase.AddObjectToAsset(texture,asset);
-			asset.TryAddCharacters(chars,out string missing);
-			EditorUtility.SetDirty(asset);
-			if(!string.IsNullOrEmpty(missing))Debug.LogWarning("Valley font missing: "+missing);
-			return asset;
+			return EnsureCartoonFont(current);
 		}
 
 		private static void CaptureArtPreview(Camera camera)
