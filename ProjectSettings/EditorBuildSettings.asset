@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: 4653d0cc10ab2294c882e5fd8bfc0419
+  - enabled: 1
     path: Assets/Scenes/FarmWorld.unity
     guid: d4de202612130000000000000000002e
   m_configObjects: {}

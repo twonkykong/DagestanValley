@@ -1,0 +1,30 @@
+Yard ground: 27880 vertices, 55094 triangles, 1 submesh, painted albedo.
+Authored two-floor limestone house with masonry, flat roof, parapet and recessed openings.
+Imported decorative props: 0.
+yard-1: one or more wheat stage models not matched; original stage retained.
+yard-2: one or more wheat stage models not matched; original stage retained.
+Chicken enclosure and shelter replaced by combined authored timber/masonry mesh.
+Chicken: authored feather/profile mesh with articulated legs and head. Old primitive disabled; CC0 import still preferred.
+Aul: seven distinct houses, foundations from interpolated rendered terrain grid.
+Grove ground: 27880 vertices, 55094 triangles, 1 submesh, painted albedo.
+Grove: timber back fence, evergreen forest and brook.
+Terraces ground: 27880 vertices, 55094 triangles, 1 submesh, painted albedo.
+Terraces: timber back fence, terraced orchard, steps and cascade.
+Cow model unavailable; old chicken placeholder hidden.
+Sheep model unavailable; old chicken placeholder hidden.
+Map: three editor-rendered zone previews.
+Typography source: BalsamiqSans-Bold; complete Russian alphabet and digits; SDF 2048, padding 12; optional missing glyphs: ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789 !?.,:;+-−–—…%×·•/\()[]«»"'₽→←↑↓№
+UX: 30 authored world markers, outline rings, quest focus, camera controls, 6 reward views, button/modal motions, 3 SFX.
+Living Valley: 20 decoration prefabs, 18 reserved placement pads, harvest merge board, fishing and 3 nature collection points.
+Deluxe UI: authored mini-game results, medals, replay/continue, 6 musical themes and separate ambience.
+Typography: 275 TMP texts styled in FarmWorld; headings, actions, body, counters and compact captions. Font: ValleyCartoonBold.
+Expanded scene: 3 zones, 8 plots, 3 animal pens, store buildings and scene-authored campaign HUD.
+Ground geometry: 285 physical triangle raycast hits, 0 playable holes. Mountain viewport probes: 2/15.
+Validated: three finite ground grids; 1147 level playable yard samples; one ground material; foundations use exact triangle height.
+Camera: 9,2 ortho, (35.48, 354.34, 0.00), far clip 185.
+Actual editor camera capture: Documentation/ArtPreviewV5.png (without overlay Canvas).
+Menu: original transparent 900x350 logo, replacing TMP title and separate emblem.
+Typography: 23 TMP texts styled in ; headings, actions, body, counters and compact captions. Font: ValleyCartoonBold.
+MainMenu scene saved separately, first in Build Settings; FarmWorld second.
+FarmWorld saved; camera, environment, gameplay links preserved.
+Review Game view and run Q01–Q05 in Play mode; visual/animation acceptance is not automatic.
