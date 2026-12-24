@@ -112,6 +112,13 @@ namespace DagestanValley.UI
 				safeArea.anchorMin=new Vector2(area.xMin/Screen.width,area.yMin/Screen.height);
 				safeArea.anchorMax=new Vector2(area.xMax/Screen.width,area.yMax/Screen.height);
 			}
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+			if (Input.GetKeyDown(KeyCode.F8))
+			{
+				if (screen == "test") Close();
+				else if (screen == "" || screen == "pause") Show("test");
+			}
+#endif
 			if(Input.GetKeyDown(KeyCode.Escape)) Back();
 			if(screen=="")
 			{
@@ -199,7 +206,7 @@ namespace DagestanValley.UI
 			bool changed=screen!=name;screen=name;panel.SetActive(true);matchPanel.SetActive(false);reactionPanel.SetActive(false);
 			if(name!="plot"&&name!="animal")ClearSelection();
 			if(changed&&experience!=null)experience.PanelOpened(panel);
-			Time.timeScale=name=="pause"||name=="confirm"||name=="final"||name=="menu"||name=="settings"||name=="credits"?0:1;
+			Time.timeScale=name=="test"||name=="pause"||name=="confirm"||name=="final"||name=="menu"||name=="settings"||name=="credits"?0:1;
 			if(name=="menu")game.Save();
 			if(cards!=null&&name=="settings")cards.BeginSettings();
 			Refresh();
@@ -329,6 +336,22 @@ namespace DagestanValley.UI
 					ActionAt(0,"Продолжить",Close);
 					ActionAt(1,"Настройки",()=>{settingsBack="pause";Show("settings");});
 					ActionAt(2,"В меню",ReturnToMenu);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+					ActionAt(3,game.Testing ? "Тест · без сохранения" : "Чит-панель",()=>Show("test"));
+					break;
+				case "test":
+					panelTitle.text = "Чит-панель";
+					panelBody.text = game.QuestText() + "\nМонеты: " + game.Economy.Coins
+						+ "    Заказы: " + game.Orders + "\n"
+						+ (game.Testing ? "Тест активен. Прогресс не сохраняется." : "Первая команда запустит временный тест.");
+					ActionAt(0, "+1 квест", game.TestNextQuest, !game.Complete);
+					ActionAt(1, "+1 000 монет", game.TestCoins);
+					ActionAt(2, "+10 всех ресурсов", game.TestStock);
+					ActionAt(3, "Завершить таймеры", game.TestTimers);
+					ActionAt(4, "Открыть все зоны", game.TestZones);
+					ActionAt(5, "Овца и корова", game.TestAnimals);
+					ActionAt(6, "Отменить тест", () => { game.UndoTest(); Close(); }, game.Testing);
+#endif
 					break;
 				case "menu":
 					panelTitle.text="Дагестанская долина";panelBody.text="История горного хозяйства";
@@ -368,7 +391,8 @@ namespace DagestanValley.UI
 			bool compact=pause||screen=="menu"||screen=="confirm"||screen=="credits"||screen=="final"||screen=="workshop";
 			window.anchorMin=window.anchorMax=detail?new Vector2(1,.5f):new Vector2(.5f,.5f);
 			window.anchoredPosition=detail?new Vector2(-388,0):Vector2.zero;
-			window.sizeDelta=detail?new Vector2(730,540):compact?new Vector2(620,pause?365:screen=="menu"?650:490):new Vector2(1080,760);
+			float pauseHeight = pause && actionUsed.Length > 3 && actionUsed[3] ? 434 : 365;
+			window.sizeDelta=detail?new Vector2(730,540):compact?new Vector2(620,pause?pauseHeight:screen=="menu"?650:490):new Vector2(1080,760);
 			var shade=panel.transform.Find("Backdrop");
 			if(shade!=null&&shade.TryGetComponent<Image>(out var background))background.color=detail?new Color(.11f,.075f,.04f,.16f):new Color(.11f,.075f,.04f,.48f);
 			if(detail)
@@ -413,6 +437,9 @@ namespace DagestanValley.UI
 				{
 					r.anchoredPosition=new Vector2(i%2==0?-220:220,300-i/2*72);
 					r.sizeDelta=new Vector2(420,62);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+					if (screen == "test" && i == 6) r.anchoredPosition = new Vector2(0, 76);
+#endif
 					if(screen=="map"&&(i==6||i==5))r.anchoredPosition=new Vector2(i==6?-220:220,37);
 					if(screen=="contracts"){r.anchoredPosition=new Vector2(0,320-row*65);row++;r.sizeDelta=new Vector2(955,59);}
 					if(screen=="tasks"){r.anchoredPosition=new Vector2((row%3-1)*327,160-row/3*70);row++;r.sizeDelta=new Vector2(308,60);}

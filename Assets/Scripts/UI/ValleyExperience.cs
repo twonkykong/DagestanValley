@@ -232,6 +232,9 @@ namespace DagestanValley.UI
 			int q=game.Quest;
 			questNumber.text=q>16?"ФИНАЛ":"Q"+q.ToString("00");
 			chapterLabel.text="Ур. "+game.FarmLevel+" · "+Mathf.Clamp(q-1,0,16)+"/16";
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+			if (game.Testing) chapterLabel.text = "ТЕСТ · без записи";
+#endif
 			chapterProgress.fillAmount=Mathf.Clamp01((q-1)/16f);
 			string full=game.QuestText();
 			questLabel.text=full.StartsWith("Q")&&full.Length>5?full.Substring(5):full;

@@ -36,6 +36,9 @@ namespace DagestanValley.EditorTools
 			BuildZoneGround(terraces,"Terraces");
 			DecorateLandscapeDetails(grove,"Grove",false);
 			DecorateLandscapeDetails(terraces,"Terraces",false);
+			PaintedPart(art, "Yard border shrubs", "YardBorderShrubs", Vector3.zero, true);
+			PaintedPart(grove, "Grove border shrubs", "GroveBorderShrubs", Vector3.zero, true);
+			PaintedPart(terraces, "Terraces border shrubs", "TerracesBorderShrubs", Vector3.zero, true);
 			var river=new DagestanLandscapeMesh(palette.Length,922);
 			river.Ground(-17,17,4,6.6f,0.6f,(x,z)=>-0.09f+0.012f*Mathf.Sin(x*0.9f),(x,y,z)=>16);
 			AnimateWater(river.Save("Mountain stream",terraces,ArtRoot+"/TerraceStream.asset",palette));
@@ -287,17 +290,56 @@ namespace DagestanValley.EditorTools
 			var pen=clone.GetComponent<AnimalPen>();
 			var def=AssetDatabase.LoadAssetAtPath<AnimalDefinition>("Assets/Data/Animals/"+id+".asset");
 			SetRefs(pen,new Dictionary<string,Object>{{"definition",def}});
-			var s=new SerializedObject(pen);
-			var visual=s.FindProperty("animalVisual").objectReferenceValue as GameObject;
-			if(visual!=null)
+			var visual = (GameObject)new SerializedObject(pen).FindProperty("animalVisual").objectReferenceValue;
+			// The cloned visual contains the hen rig, including inactive placeholders.
+			while (visual.transform.childCount > 0)
+				Object.DestroyImmediate(visual.transform.GetChild(0).gameObject);
+			bool cow = id == AnimalId.Cow;
+			visual.name = id + " visual";
+			visual.transform.localPosition = new Vector3(0, .1f, .35f);
+			visual.transform.localRotation = Quaternion.Euler(0, cow ? 138 : -138, 0);
+			var ready = clone.transform.Find("Product ready");
+			if (ready != null) ready.localPosition = Vector3.up * (cow ? 2.1f : 1.6f);
+
+			var t = visual.transform;
+			PaintedPart(t, "Body", id + "Body", Vector3.zero);
+			PaintedPart(t, "Head", id + "Head", cow ? new Vector3(0,1.004f,.468f) : new Vector3(0,.624f,.261f));
+			foreach (int side in new[] { -1, 1 })
 			{
-				foreach(Transform child in visual.transform)child.gameObject.SetActive(false);
-				var old=visual.transform.Find("Imported chicken");if(old!=null)Object.DestroyImmediate(old.gameObject);
-				var wander=visual.GetComponent<AnimalWander>();if(wander!=null)wander.enabled=false;
+				string suffix = side < 0 ? "Left" : "Right";
+				float x = side * (cow ? .205f : .159f);
+				float y = cow ? .65f : .42f;
+				PaintedPart(t, "Fore" + suffix, id + "Fore", new Vector3(x,y,cow ? .338f : .242f));
+				PaintedPart(t, "Hind" + suffix, id + "Hind", new Vector3(x,y,cow ? -.487f : -.281f));
 			}
-			DecorateChicken(pen);
+			var wander = visual.GetComponent<AnimalWander>();
+			var settings = new SerializedObject(wander);
+			settings.FindProperty("animator").objectReferenceValue = null;
+			settings.FindProperty("boundsSize").vector2Value = cow ? new Vector2(.86f,.44f) : new Vector2(.92f,.66f);
+			settings.FindProperty("speed").floatValue = cow ? .37f : .45f;
+			settings.ApplyModifiedPropertiesWithoutUndo();
+			wander.enabled = true;
 			clone.SetActive(false);
 			return pen;
+		}
+
+		private static void PaintedPart(Transform parent, string label, string key, Vector3 position, bool shrub = false)
+		{
+			var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(ArtRoot + "/" + key + ".asset");
+			var paint = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/ValleyPaintedMesh.mat");
+			if (mesh == null || paint == null) throw new InvalidOperationException("Missing painted mesh or material: " + key);
+			var part = new GameObject(label, typeof(MeshFilter), typeof(MeshRenderer));
+			part.transform.SetParent(parent, false);
+			part.transform.localPosition = position;
+			part.GetComponent<MeshFilter>().sharedMesh = mesh;
+			var renderer = part.GetComponent<MeshRenderer>();
+			renderer.sharedMaterial = paint;
+			renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+			if (shrub)
+			{
+				renderer.shadowCastingMode = ShadowCastingMode.Off;
+				renderer.lightProbeUsage = LightProbeUsage.Off;
+			}
 		}
 
 		private static GameObject BuildShed(Transform parent,string name,string key,Vector3 pos,float height)

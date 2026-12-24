@@ -129,6 +129,9 @@ namespace DagestanValley.Core
 
 		public void NewGame()
 		{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+			testCheckpoint = null;
+#endif
 			saveService.ResetSave();
 			LoadFarm(new SaveData());
 			Notice = "Добро пожаловать! Посадите пшеницу.";
@@ -391,6 +394,13 @@ namespace DagestanValley.Core
 			{
 				Notice="Не хватает монет или материалов."; return;
 			}
+			ApplyPurchase(id, selected);
+			Notice="Покупка выполнена: "+item.displayName;
+			AdvanceQuest(); Save();
+		}
+
+		private void ApplyPurchase(PurchaseId id, CropPlot selected)
+		{
 			if (id==PurchaseId.PlotUpgrade)
 			{
 				selected.Upgrade();
@@ -408,9 +418,8 @@ namespace DagestanValley.Core
 				}
 			}
 			RefreshBuildings();
-			Notice="Покупка выполнена: "+item.displayName;
-			AdvanceQuest(); Save();
 		}
+
 		private void RefreshBuildings()
 		{
 			if (wellVisual!=null) wellVisual.SetActive(HasWell);
@@ -543,12 +552,154 @@ namespace DagestanValley.Core
 		public void Save()
 		{
 			if(!IsReady || Economy==null) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+			if (Testing) { autoSaveElapsed = 0; return; }
+#endif
 			data.coins=Economy.Coins; data.inventory=Economy.InventorySnapshot();
 			data.deliveredOrders=Economy.DeliveredOrderSnapshot().Concat(new[]{LivingPrefix+Living.Encode()}).ToArray();
 			data.cropPlots=plots.Where(p=>p!=null).Select(p=>p.Snapshot()).ToArray();
 			data.animals=pens.Where(p=>p!=null).Select(p=>p.Snapshot()).ToArray();
 			saveService.Save(data); autoSaveElapsed=0;
 		}
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		// Freeze the real save at the first command, including the current timers.
+		private string testCheckpoint;
+		public bool Testing => testCheckpoint != null;
+
+		private void BeginTest()
+		{
+			if (Testing) return;
+			Save();
+			testCheckpoint = JsonUtility.ToJson(data);
+		}
+
+		public void UndoTest()
+		{
+			if (!Testing) return;
+			var restored = JsonUtility.FromJson<SaveData>(testCheckpoint);
+			restored.settings = data.settings;
+			LoadFarm(restored);
+			testCheckpoint = null;
+			ZoneChanged?.Invoke();
+			CommitLiving("Ферма восстановлена. Тест завершён.");
+		}
+
+		public void TestCoins()
+		{
+			BeginTest();
+			Economy.AddCoins(Mathf.Min(1000, int.MaxValue - Economy.Coins));
+			Notice = "Баланс: " + Economy.Coins;
+		}
+
+		public void TestStock()
+		{
+			BeginTest();
+			for (int i = 0; i < ResourceNames.Length; i++)
+			{
+				var item = (ItemId)i;
+				Economy.AddItem(item, Mathf.Min(10, int.MaxValue - Economy.Count(item)));
+			}
+			Notice = "На склад добавлено по 10 ед.";
+		}
+
+		public void TestTimers()
+		{
+			BeginTest();
+			foreach (var p in plots) if (p != null && p.State == PlotState.Growing) p.Tick(p.Remaining);
+			foreach (var p in pens) if (p != null && p.State == ProductionState.Producing) p.Tick(p.Remaining);
+			if (data.workshopState == ProductionState.Producing)
+			{
+				data.workshopRemainingSeconds = 0;
+				data.workshopState = ProductionState.Ready;
+			}
+			data.availableWood = BalanceDefaults.WoodCapacity;
+			data.woodRemainingSeconds = 0;
+			Array.Clear(Living.forageAt, 0, Living.forageAt.Length);
+			Living.fishRewardAt = Living.mergeRewardAt = 0;
+			Notice = "Урожай и продукция готовы к сбору.";
+		}
+
+		public void TestZones()
+		{
+			BeginTest();
+			Unlock(ZoneId.Grove);
+			Unlock(ZoneId.Terraces);
+			Notice = "Все локации доступны на карте.";
+		}
+
+		private void TestBuilding(PurchaseId id)
+		{
+			if (Owned(id)) return;
+			var plot = id == PurchaseId.PlotUpgrade
+				? plots.First(p => p != null && p.State != PlotState.Locked && !p.IsUpgraded)
+				: null;
+			ApplyPurchase(id, plot);
+		}
+
+		public void TestAnimals()
+		{
+			BeginTest();
+			Unlock(ZoneId.Grove);
+			TestBuilding(PurchaseId.Cow);
+			TestBuilding(PurchaseId.Sheep);
+			data.currentQuestId = Mathf.Max(3, Quest); // Feeding unlocks at Q03.
+			Economy.AddItem(ItemId.Wheat, 6);
+			Economy.AddItem(ItemId.Carrot, 3);
+			Notice = "Корова во дворе, овца в роще. Корм на складе.";
+		}
+
+		private void TestOrders(int total, int story)
+		{
+			while (StoryOrders < story)
+			{
+				Economy.TryDeliver("story-" + (StoryOrders + 1).ToString("00"), Story[StoryOrders].reward);
+				data.storyOrdersDelivered++;
+				data.totalOrdersDelivered++;
+			}
+			data.totalOrdersDelivered = Mathf.Max(total, Orders);
+		}
+
+		public void TestNextQuest()
+		{
+			if (Complete || Quest > 16) return;
+			BeginTest();
+			// Keep prerequisites for later quests, but advance exactly one chapter.
+			switch (Quest)
+			{
+				case 4: TestOrders(1, 1); break;
+				case 5:
+					TestBuilding(PurchaseId.Well);
+					TestOrders(2, 1);
+					data.match3Completed = true;
+					Unlock(ZoneId.Grove);
+					break;
+				case 8: TestBuilding(PurchaseId.Sheep); break;
+				case 9: TestOrders(8, 1); break;
+				case 10:
+					TestBuilding(PurchaseId.Bridge);
+					data.reactionCompleted = true;
+					Unlock(ZoneId.Terraces);
+					break;
+				case 11: TestBuilding(PurchaseId.Cow); break;
+				case 12: TestBuilding(PurchaseId.Workshop); break;
+				case 13: TestOrders(12, 1); break;
+				case 14:
+					TestBuilding(PurchaseId.PlotUpgrade);
+					TestOrders(16, Story.Length);
+					break;
+				case 15: TestBuilding(PurchaseId.Festival); break;
+				case 16:
+					foreach (var item in BalanceDefaults.FestivalOrder())
+						if (Economy.Count(item.item) < item.amount)
+							Economy.AddItem(item.item, item.amount - Economy.Count(item.item));
+					Finish();
+					return;
+			}
+			data.currentQuestId++;
+			Notice = QuestText();
+		}
+#endif
+
 		private void OnApplicationPause(bool paused) { if(paused) Save(); }
 		private void OnApplicationQuit() => Save();
 		private void OnDestroy()
