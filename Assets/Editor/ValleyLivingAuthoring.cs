@@ -18,6 +18,28 @@ namespace DagestanValley.EditorTools
 		private static void BuildLivingActivities(GameManager game,ValleyHUD hud,RectTransform root,ValleyExperience exp,ValleySoundscape audio)
 		{
 			if(exp==null)return;
+			const string iconFolder = "Decorations/";
+			// Keep the same order as MakeDecor and ValleyLivingActivities.Names.
+			string[] iconKeys =
+			{
+				"Poppies", "YellowFlowers", "Lavender", "WhiteDaisies",
+				"ClayPot", "FlowerUrn", "WoodenBench", "StoneBench",
+				"GardenLantern", "TallLantern", "Barrel", "Basket",
+				"StonePlanter", "Carpet", "WattleFence", "BerryBush",
+				"AppleTree", "BlossomingTree", "BirdFeeder", "GardenArch"
+			};
+			if (iconKeys.Length != ValleyLivingActivities.Names.Length)
+				throw new InvalidOperationException("Each decoration needs a matching icon.");
+
+			var icons = new Sprite[iconKeys.Length];
+			for (int i = 0; i < iconKeys.Length; i++)
+			{
+				string key = iconFolder + iconKeys[i];
+				icons[i] = ReferenceSprite(key);
+				if (icons[i] == null)
+					throw new FileNotFoundException($"Missing decoration sprite: Assets/UI/ValleySkin/{key}.png");
+			}
+
 			if(palette==null||palette.Length<31)palette=CreatePalette();
 			const string dir="Assets/Models/Decorations";
 			Directory.CreateDirectory(dir);AssetDatabase.Refresh();
@@ -26,17 +48,16 @@ namespace DagestanValley.EditorTools
 			var world=GameObject.Find("Valley UX World").transform;
 			var authored=new GameObject("Living Valley activities").transform;authored.SetParent(world,false);
 			var tmp=new GameObject("Temporary decor authoring").transform;
-			living.decorations=new GameObject[20];living.decorIcons=new Sprite[20];
-			string[] iconKeys={"Berry","Wheat","Berry","Wheat","Plot","Berry","Wood","Wood","Coin","Coin","Wood","Stock","Plot","Wool","Wood","Berry","Berry","Berry","Wood","Wood"};
+			living.decorations = new GameObject[iconKeys.Length];
+			living.decorIcons = icons;
 			try
 			{
-				for(int i=0;i<20;i++)
+				for (int i = 0; i < iconKeys.Length; i++)
 				{
 					var mesh=new DagestanLandscapeMesh(palette.Length,1200+i);
 					MakeDecor(mesh,i);
 					var obj=mesh.Save("Decor item "+i,tmp,dir+"/Decor"+i+".asset",palette);
 					living.decorations[i]=PrefabUtility.SaveAsPrefabAsset(obj,dir+"/Decor"+i+".prefab");
-					living.decorIcons[i]=ReferenceSprite(iconKeys[i])??ReferenceSprite("Plot");
 					Object.DestroyImmediate(obj);
 				}
 			}
@@ -130,7 +151,8 @@ namespace DagestanValley.EditorTools
 				stationMesh.transform.position=origin.position;
 			}
 			living.spots=spots.ToArray();
-			BuildDecorPanel(root,living);BuildMergePanel(root,living);BuildFishingPanel(root,living);
+			BuildDecorPanel(root, living, iconFolder + iconKeys[0]);
+			BuildMergePanel(root,living);BuildFishingPanel(root,living);
 			foreach(var panel in new[]{living.decorPanel,living.mergePanel,living.fishPanel})
 			{
 				foreach(var button in panel.GetComponentsInChildren<Button>(true))
@@ -253,7 +275,7 @@ namespace DagestanValley.EditorTools
 				for(int i=0;i<6;i++)Crown(m,new Vector3(-.6f+i*.24f,1.95f,.08f),new Vector3(.20f,.16f,.21f),i%2==0?28:5);
 			}
 		}
-		private static void BuildDecorPanel(RectTransform root,ValleyLivingActivities l)
+		private static void BuildDecorPanel(RectTransform root, ValleyLivingActivities l, string initialIconKey)
 		{
 			var panel=Rect("Decoration panel",root,new Vector2(0,.5f),new Vector2(0,.5f),new Vector2(306,0),new Vector2(570,810));
 			Plate(panel,new Color32(251,241,211,255));l.decorPanel=panel.gameObject;
@@ -263,7 +285,7 @@ namespace DagestanValley.EditorTools
 			Label("Pick location",panel,new Vector2(0,1),new Vector2(1,1),new Vector2(0,-183),new Vector2(-30,42),"Выберите площадку",25,Ink);
 			l.slotButtons=new Button[6];l.slotLabels=new TMP_Text[6];
 			for(int i=0;i<6;i++)l.slotButtons[i]=UiButton("Pad "+i,panel,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2((i-2.5f)*82,-242),new Vector2(74,54),(i+1).ToString(),out l.slotLabels[i]);
-			l.decorIcon=Illustration(panel,"Decoration icon","Plot",new Vector2(.5f,1),new Vector2(0,-330),new Vector2(112,112));
+			l.decorIcon=Illustration(panel,"Decoration icon",initialIconKey,new Vector2(.5f,1),new Vector2(0,-330),new Vector2(112,112));
 			l.previous=UiButton("Previous decor",panel,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(-192,-330),new Vector2(78,66),"←",out _);
 			l.next=UiButton("Next decor",panel,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(192,-330),new Vector2(78,66),"→",out _);
 			l.decorName=Label("Decoration title",panel,Vector2.up,Vector2.one,new Vector2(0,-408),new Vector2(-35,55),"",30,Ink);
