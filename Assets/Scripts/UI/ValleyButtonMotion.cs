@@ -8,6 +8,8 @@ namespace DagestanValley.UI
 	public sealed class ValleyButtonMotion:MonoBehaviour,IPointerEnterHandler,IPointerExitHandler,IPointerDownHandler,IPointerUpHandler
 	{
 		public ValleyExperience experience;
+		internal const float HoverScale = 1.035f;
+		internal bool PointerOver => over;
 		private Button button;
 		private Vector3 initial;
 		private bool over,down;
@@ -21,7 +23,7 @@ namespace DagestanValley.UI
 		public void OnPointerUp(PointerEventData e){down=false;}
 		private void Update()
 		{
-			float scale=!button.interactable?1:down?.94f:over?1.035f:1;
+			float scale=!button.interactable?1:down?.94f:over?HoverScale:1;
 			transform.localScale=Vector3.Lerp(transform.localScale,initial*scale,1-Mathf.Exp(-Time.unscaledDeltaTime*22));
 		}
 	}

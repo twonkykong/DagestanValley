@@ -29,6 +29,8 @@ namespace DagestanValley.UI
 		public LineRenderer outline;
 		public MeshRenderer[] silhouettes;
 		public Collider hitbox;
+		[NonSerialized] internal ValleyButtonMotion motion;
+		[NonSerialized] internal Rect layout;
 		[NonSerialized] public bool visible;
 		[NonSerialized] public int priority;
 		[NonSerialized] public string caption;
@@ -98,7 +100,9 @@ namespace DagestanValley.UI
 			foreach(var marker in markers)
 			{
 				var m=marker;
-				if(m.button!=null)m.button.onClick.AddListener(()=>Activate(m));
+				if(m.button==null)continue;
+				m.motion=m.button.GetComponent<ValleyButtonMotion>();
+				m.button.onClick.AddListener(()=>Activate(m));
 			}
 			focusButton.onClick.AddListener(FocusGoal);
 			questButton.onClick.AddListener(FocusGoal);
@@ -434,19 +438,60 @@ namespace DagestanValley.UI
 			hud.OpenTasks();
 		}
 
+		private WorldMarker HoveredMarker()
+		{
+			// A label appearing over its own collider must keep the same hover priority.
+			if(EventSystem.current!=null&&EventSystem.current.IsPointerOverGameObject())
+			{
+				foreach(var m in markers)
+					if(m.visible&&m.zone==game.CurrentZone&&m.motion!=null&&m.motion.PointerOver)return m;
+				return null;
+			}
+			if(!Physics.Raycast(worldCamera.ScreenPointToRay(Input.mousePosition),out var hit,200))return null;
+			var plot=hit.collider.GetComponentInParent<CropPlot>();
+			var pen=hit.collider.GetComponentInParent<AnimalPen>();
+			foreach(var m in markers)
+				if(m.zone==game.CurrentZone&&((plot!=null&&m.plot==plot)||(pen!=null&&m.pen==pen)||m.hitbox==hit.collider))return m;
+			return null;
+		}
+
+		private const float BobAmplitude=3f;
+
+		private bool ProjectMarker(WorldMarker m,Rect bounds)
+		{
+			var point=worldCamera.WorldToScreenPoint(m.anchor.TransformPoint(m.offset));
+			if(point.z<=0||!RectTransformUtility.ScreenPointToLocalPointInRectangle(markerLayer,point,null,out Vector2 p))
+				return false;
+
+			// Reserve the full animation envelope. Only the visuals move inside it.
+			Vector2 size=m.rect.rect.size*ValleyButtonMotion.HoverScale;
+			if(m.priority>=3)size.y+=2*BobAmplitude;
+			m.layout=new Rect(p-size*.5f,size);
+			return m.layout.xMin>=bounds.xMin&&m.layout.xMax<=bounds.xMax&&
+				m.layout.yMin>=bounds.yMin&&m.layout.yMax<=bounds.yMax;
+		}
+
+		private static void SpaceEntranceMarkers(WorldMarker decor,WorldMarker travel,Rect bounds)
+		{
+			if(decor==null||travel==null)return;
+			const float gap=12f;
+			float missing=decor.layout.xMax+gap-travel.layout.xMin;
+			if(missing<=0||bounds.width<decor.layout.width+gap+travel.layout.width)return;
+
+			// Split the displacement, passing any excess to the other side near a screen edge.
+			float left=Mathf.Clamp(missing*.5f,missing-(bounds.xMax-travel.layout.xMax),decor.layout.xMin-bounds.xMin);
+			decor.layout.x-=left;
+			travel.layout.x+=missing-left;
+		}
+
 		private void LateUpdate()
 		{
 			if(game==null||!game.IsReady||root==null)return;
 			bool world=hud.WorldInputAllowed;
-			hover=null;
-			if(world&&Input.touchCount==0&&!cameraController.GestureActive&&(EventSystem.current==null||!EventSystem.current.IsPointerOverGameObject()))
-			{
-				if(Physics.Raycast(worldCamera.ScreenPointToRay(Input.mousePosition),out var hit,200))
-				{
-					var plot=hit.collider.GetComponentInParent<CropPlot>();var pen=hit.collider.GetComponentInParent<AnimalPen>();
-					foreach(var m in markers)if(m.zone==game.CurrentZone&&((plot!=null&&m.plot==plot)||(pen!=null&&m.pen==pen)||(m.hitbox!=null&&m.hitbox==hit.collider))){hover=m;break;}
-				}
-			}
+			hover=world&&Input.touchCount==0&&!cameraController.GestureActive?HoveredMarker():null;
+			Rect bounds=markerLayer.rect;
+			bounds.xMin+=12;bounds.xMax-=12;bounds.yMin+=158;bounds.yMax-=125;
+			WorldMarker decor=null,travel=null;
 			visible.Clear();occupied.Clear();
 			foreach(var m in markers)
 			{
@@ -475,24 +520,23 @@ namespace DagestanValley.UI
 						m.outline.widthMultiplier=highlighted?.085f:.05f;
 					}
 				}
-				if(!world||!m.visible){m.rect.gameObject.SetActive(false);continue;}
+				if(!world||!m.visible||!ProjectMarker(m,bounds)){m.rect.gameObject.SetActive(false);continue;}
+				if(m.action==WorldAction.DecorStation)decor=m;
+				if(m.action==WorldAction.Travel)travel=m;
 				visible.Add(m);
 			}
+			SpaceEntranceMarkers(decor,travel,bounds);
 			visible.Sort((a,b)=>(b.priority+(b==hover?10:0)).CompareTo(a.priority+(a==hover?10:0)));
 			foreach(var m in visible)
 			{
-				var point=worldCamera.WorldToScreenPoint(m.anchor.TransformPoint(m.offset));
-				if(point.z<=0||!RectTransformUtility.ScreenPointToLocalPointInRectangle(markerLayer,point,null,out Vector2 p))
-				{m.rect.gameObject.SetActive(false);continue;}
-				var bounds=markerLayer.rect;
-				float bob=m.priority>=3?Mathf.Sin(Time.unscaledTime*3.2f+m.anchor.position.x)*3:0;
-				p.y+=bob;
-				Rect box=new Rect(p.x-100,p.y-37,200,74);
-				bool allowed=box.xMin>bounds.xMin+12&&box.xMax<bounds.xMax-12&&box.yMin>bounds.yMin+158&&box.yMax<bounds.yMax-125;
-				if(allowed)foreach(var other in occupied)if(other.Overlaps(box)){allowed=false;break;}
+				bool allowed=true;
+				foreach(var other in occupied)if(other.Overlaps(m.layout)){allowed=false;break;}
 				m.rect.gameObject.SetActive(allowed);
 				if(!allowed)continue;
-				occupied.Add(box);m.rect.anchoredPosition=p;
+				occupied.Add(m.layout);
+				Vector2 p=m.layout.center;
+				if(m.priority>=3)p.y+=Mathf.Sin(Time.unscaledTime*3.2f+m.anchor.position.x)*BobAmplitude;
+				m.rect.anchoredPosition=p;
 			}
 			// HUD refreshes text periodically; the presentation owns the animated value.
 			coinLabel.text=Mathf.RoundToInt(shownCoins).ToString();
